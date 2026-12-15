@@ -1,0 +1,18 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "kalltrip-hr",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-15",
+  "workers_dev": true,
+  "vars": {
+    "APP_ENV": "development"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "kalltrip-hr-db",
+      "database_id": "3730105b-c993-4e81-9428-10e619fa8127",
+      "migrations_dir": "migrations"
+    }
+  ]
+}
