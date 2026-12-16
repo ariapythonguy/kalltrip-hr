@@ -1,11 +1,10 @@
-
 import {
   jibbleConnectivityCheck,
   jibbleTimeEntriesCheck,
   fetchJibbleTimeEntries,
   fetchJibblePeople,
   inspectJibbleHolidayMetadata,
-  inspectJibbleHolidayCalendar
+  inspectJibbleHolidayCalendar,
   inspectJibbleCalendarAndLeave
 } from "./services/jibble.js";
 
