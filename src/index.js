@@ -4,7 +4,8 @@ import {
   jibbleTimeEntriesCheck,
   fetchJibbleTimeEntries,
   fetchJibblePeople,
-  inspectJibbleHolidayMetadata
+  inspectJibbleHolidayMetadata,
+  inspectJibbleHolidayCalendar
 } from "./services/jibble.js";
 
 import {
@@ -442,6 +443,18 @@ export default {
           return json({
             ok: true,
             diagnostic: await inspectJibbleHolidayMetadata(env)
+          });
+        }
+
+
+        // Read-only preview of the Jibble holiday calendar.
+        if (
+          request.method === "GET" &&
+          url.pathname === "/_admin/jibble-holiday-calendar"
+        ) {
+          return json({
+            ok: true,
+            diagnostic: await inspectJibbleHolidayCalendar(env)
           });
         }
 
