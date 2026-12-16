@@ -28,10 +28,7 @@ async function getAccessToken(env) {
   }
 
   const data = await response.json();
-
-  if (!data.access_token) {
-    throw new Error("Access token missing");
-  }
+  if (!data.access_token) throw new Error("Access token missing");
 
   return data.access_token;
 }
@@ -70,10 +67,6 @@ export async function jibbleConnectivityCheck(env) {
 }
 
 export async function jibbleTimeEntriesCheck(env, date) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-    throw new Error("Date must be YYYY-MM-DD");
-  }
-
   const token = await getAccessToken(env);
 
   const url = new URL(ENTRIES_URL);
@@ -107,4 +100,68 @@ export async function jibbleTimeEntriesCheck(env, date) {
     totalCount: data["@odata.count"] ?? null,
     sample: entries
   };
+}
+
+export async function fetchJibbleTimeEntries(env, startDate, endDate) {
+  const token = await getAccessToken(env);
+
+  // Use an exclusive end date for the OData date-range filter.
+  const exclusiveEnd = new Date(`${endDate}T00:00:00Z`);
+  exclusiveEnd.setUTCDate(exclusiveEnd.getUTCDate() + 1);
+  const endExclusiveDate = exclusiveEnd.toISOString().slice(0, 10);
+
+  const pageSize = 100;
+  const maxPages = 100;
+  let skip = 0;
+  let allEntries = [];
+
+  for (let page = 0; page < maxPages; page++) {
+    const url = new URL(ENTRIES_URL);
+
+    url.searchParams.set(
+      "$filter",
+      `(belongsToDate ge ${startDate} and belongsToDate lt ${endExclusiveDate} and status ne 'Archived')`
+    );
+    url.searchParams.set("$orderby", "time asc");
+    url.searchParams.set("$skip", String(skip));
+    url.searchParams.set("$top", String(pageSize));
+    url.searchParams.set("$count", "true");
+    url.searchParams.set(
+      "$select",
+      "id,type,time,localTime,belongsToDate,personId,projectId,activityId,locationId,note,coordinates,address,status"
+    );
+
+    const response = await fetch(url, {
+      headers: {
+        authorization: `Bearer ${token}`,
+        accept: "application/json"
+      }
+    });
+
+    if (!response.ok) {
+      throw new Error(`Time Entries endpoint HTTP ${response.status}`);
+    }
+
+    const data = await response.json();
+
+    if (!Array.isArray(data.value)) {
+      throw new Error("Unexpected Jibble response: missing value array");
+    }
+
+    allEntries.push(...data.value);
+
+    if (data.value.length < pageSize) {
+      return {
+        entries: allEntries,
+        pagesFetched: page + 1,
+        reportedTotal: data["@odata.count"] ?? null
+      };
+    }
+
+    skip += pageSize;
+  }
+
+  throw new Error(
+    "Import exceeded the 10,000-entry safety limit. Use a shorter date range."
+  );
 }
