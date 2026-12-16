@@ -2,7 +2,8 @@
 import {
   jibbleConnectivityCheck,
   jibbleTimeEntriesCheck,
-  fetchJibbleTimeEntries
+  fetchJibbleTimeEntries,
+  fetchJibblePeople
 } from "./services/jibble.js";
 
 function json(data, status = 200) {
@@ -79,7 +80,9 @@ async function importJibbleEntries(env, startDate, endDate) {
 
       const statements = chunk.map(entry => {
         if (!entry.id || !entry.personId) {
-          throw new Error("A Jibble entry is missing its ID or person ID");
+          throw new Error(
+            "A Jibble entry is missing its ID or person ID"
+          );
         }
 
         return db.prepare(`
@@ -178,6 +181,19 @@ export default {
       }
 
       try {
+
+        // Preview Jibble directory without importing employee records.
+        if (request.method === "GET" &&
+            url.pathname === "/_admin/jibble-people-preview") {
+          const result = await fetchJibblePeople(env);
+
+          return json({
+            ok: true,
+            totalCount: result.totalCount,
+            people: result.people
+          });
+        }
+
         if (request.method === "GET" &&
             url.pathname === "/_admin/jibble-check") {
           return json({
@@ -209,19 +225,24 @@ export default {
           try {
             body = await request.json();
           } catch {
-            return json({ error: "Request body must be valid JSON" }, 400);
+            return json({
+              error: "Request body must be valid JSON"
+            }, 400);
           }
 
           const { startDate, endDate } = body || {};
 
           if (!validDate(startDate) || !validDate(endDate)) {
             return json({
-              error: "Supply valid startDate and endDate in YYYY-MM-DD format"
+              error:
+                "Supply valid startDate and endDate in YYYY-MM-DD format"
             }, 400);
           }
 
           if (endDate < startDate) {
-            return json({ error: "endDate cannot be before startDate" }, 400);
+            return json({
+              error: "endDate cannot be before startDate"
+            }, 400);
           }
 
           if (daysBetween(startDate, endDate) > 30) {
