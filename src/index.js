@@ -6,6 +6,7 @@ import {
   fetchJibblePeople,
   inspectJibbleHolidayMetadata,
   inspectJibbleHolidayCalendar
+  inspectJibbleCalendarAndLeave
 } from "./services/jibble.js";
 
 import {
