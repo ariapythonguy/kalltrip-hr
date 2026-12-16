@@ -59,7 +59,12 @@ function daysBetween(start, end) {
   ) / 86400000;
 }
 
-// Get today's date in India, independent of the UTC date.
+function addDays(value, numberOfDays) {
+  const date = new Date(`${value}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + numberOfDays);
+  return date.toISOString().slice(0, 10);
+}
+
 function getIndiaDate() {
   const parts = new Intl.DateTimeFormat("en-GB", {
     timeZone: "Asia/Kolkata",
@@ -76,7 +81,6 @@ function getIndiaDate() {
   return `${values.year}-${values.month}-${values.day}`;
 }
 
-// Return only active HR employees linked to Jibble.
 async function getActiveJibblePeople(db) {
   const result = await db.prepare(`
     SELECT id, full_name, jibble_person_id
@@ -100,34 +104,38 @@ async function importJibbleEntries(env, startDate, endDate) {
   const startedAt = new Date().toISOString();
 
   await db.prepare(`
-    INSERT INTO attendance_imports
-      (id, source, started_at, status, records_received)
-    VALUES (?, 'jibble', ?, 'running', 0)
-  `).bind(importId, startedAt).run();
+    INSERT INTO attendance_imports (
+      id, source, started_at, status, records_received,
+      start_date, end_date
+    )
+    VALUES (?, 'jibble', ?, 'running', 0, ?, ?)
+  `).bind(importId, startedAt, startDate, endDate).run();
 
   try {
-    // Get active employees from the HR database.
     const activePeople = await getActiveJibblePeople(db);
 
     const activeJibbleIds = new Set(
       activePeople.map(person => person.jibble_person_id)
     );
 
-    // Fetch Jibble entries for the requested date range.
+    await db.prepare(`
+      UPDATE attendance_imports
+      SET active_people_count = ?
+      WHERE id = ?
+    `).bind(activePeople.length, importId).run();
+
     const result = await fetchJibbleTimeEntries(
       env,
       startDate,
       endDate
     );
 
-    // Retain only entries belonging to active HR employees.
     const entries = result.entries.filter(entry =>
       activeJibbleIds.has(entry.personId)
     );
 
     let processed = 0;
 
-    // Small batches keep each D1 batch manageable.
     for (let i = 0; i < entries.length; i += 50) {
       const chunk = entries.slice(i, i + 50);
 
@@ -177,11 +185,15 @@ async function importJibbleEntries(env, startDate, endDate) {
       UPDATE attendance_imports
       SET completed_at = ?,
           status = 'success',
-          records_received = ?
+          records_received = ?,
+          records_fetched = ?,
+          active_people_count = ?
       WHERE id = ?
     `).bind(
       new Date().toISOString(),
       processed,
+      result.entries.length,
+      activePeople.length,
       importId
     ).run();
 
@@ -214,6 +226,109 @@ async function importJibbleEntries(env, startDate, endDate) {
   }
 }
 
+// Read the last successfully completed date.
+async function getSyncCheckpoint(db) {
+  const row = await db.prepare(`
+    SELECT last_successful_date
+    FROM attendance_sync_state
+    WHERE id = 1
+  `).first();
+
+  if (!row || !validDate(row.last_successful_date)) {
+    throw new Error(
+      "Attendance sync checkpoint is missing or invalid"
+    );
+  }
+
+  return row.last_successful_date;
+}
+
+// Import all outstanding dates, in batches of up to 31 days.
+// The checkpoint advances only after a successful batch.
+async function runCatchUp(env) {
+  const db = env.DB;
+
+  if (!db) {
+    throw new Error("D1 database binding DB is missing");
+  }
+
+  const today = getIndiaDate();
+  let checkpoint = await getSyncCheckpoint(db);
+
+  if (checkpoint >= today) {
+    return {
+      status: "up_to_date",
+      lastSuccessfulDate: checkpoint,
+      today,
+      batches: []
+    };
+  }
+
+  const batches = [];
+  const maxBatchesPerRun = 10;
+
+  while (checkpoint < today && batches.length < maxBatchesPerRun) {
+    const startDate = addDays(checkpoint, 1);
+    const proposedEnd = addDays(startDate, 30);
+    const endDate = proposedEnd < today ? proposedEnd : today;
+
+    const result = await importJibbleEntries(
+      env,
+      startDate,
+      endDate
+    );
+
+    // Advance checkpoint only after import completed successfully.
+    await db.prepare(`
+      UPDATE attendance_sync_state
+      SET last_successful_date = ?,
+          updated_at = CURRENT_TIMESTAMP
+      WHERE id = 1
+    `).bind(endDate).run();
+
+    checkpoint = endDate;
+    batches.push(result);
+  }
+
+  return {
+    status: checkpoint >= today ? "caught_up" : "more_pending",
+    lastSuccessfulDate: checkpoint,
+    today,
+    batches
+  };
+}
+
+async function getSyncStatus(db) {
+  const checkpoint = await db.prepare(`
+    SELECT last_successful_date, updated_at
+    FROM attendance_sync_state
+    WHERE id = 1
+  `).first();
+
+  const imports = await db.prepare(`
+    SELECT
+      id,
+      started_at,
+      completed_at,
+      status,
+      start_date,
+      end_date,
+      active_people_count,
+      records_fetched,
+      records_received,
+      error_summary
+    FROM attendance_imports
+    WHERE source = 'jibble'
+    ORDER BY started_at DESC
+    LIMIT 20
+  `).all();
+
+  return {
+    checkpoint,
+    recentImports: imports.results || []
+  };
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -222,7 +337,7 @@ export default {
       return json({
         application: "Kall Trip HR",
         status: "running",
-        checkpoint: "B"
+        checkpoint: "C"
       });
     }
 
@@ -236,7 +351,6 @@ export default {
       }
 
       try {
-        // Read-only Jibble directory preview.
         if (
           request.method === "GET" &&
           url.pathname === "/_admin/jibble-people-preview"
@@ -250,7 +364,6 @@ export default {
           });
         }
 
-        // Jibble connectivity diagnostic.
         if (
           request.method === "GET" &&
           url.pathname === "/_admin/jibble-check"
@@ -261,7 +374,6 @@ export default {
           });
         }
 
-        // Attendance diagnostic for a particular date.
         if (
           request.method === "GET" &&
           url.pathname === "/_admin/jibble-time-check"
@@ -280,7 +392,30 @@ export default {
           });
         }
 
-        // Manual attendance import.
+        if (
+          request.method === "GET" &&
+          url.pathname === "/_admin/jibble-sync-status"
+        ) {
+          return json({
+            ok: true,
+            sync: await getSyncStatus(env.DB)
+          });
+        }
+
+        // Start or resume historical backfill and daily catch-up.
+        if (
+          request.method === "POST" &&
+          url.pathname === "/_admin/jibble-sync-now"
+        ) {
+          const result = await runCatchUp(env);
+
+          return json({
+            ok: true,
+            sync: result
+          });
+        }
+
+        // Existing manual import route retained.
         if (
           request.method === "POST" &&
           url.pathname === "/_admin/jibble-import"
@@ -336,7 +471,7 @@ export default {
 
         return json({
           ok: false,
-          error: "Operation failed. Check Worker logs."
+          error: String(error?.message || "Operation failed")
         }, 502);
       }
     }
@@ -346,29 +481,20 @@ export default {
 
   // Cloudflare scheduled Cron handler.
   async scheduled(controller, env, ctx) {
-    const today = getIndiaDate();
-
-    console.log(
-      `Starting scheduled Jibble sync for ${today}`
-    );
-
-    const syncPromise = importJibbleEntries(
-      env,
-      today,
-      today
-    ).then(result => {
-      console.log(
-        "Scheduled Jibble sync successful:",
-        JSON.stringify(result)
-      );
-      return result;
-    }).catch(error => {
-      console.error(
-        "Scheduled Jibble sync failed:",
-        error?.message || "Unknown error"
-      );
-      throw error;
-    });
+    const syncPromise = runCatchUp(env)
+      .then(result => {
+        console.log(
+          "Scheduled Jibble catch-up result:",
+          JSON.stringify(result)
+        );
+      })
+      .catch(error => {
+        console.error(
+          "Scheduled Jibble catch-up failed:",
+          error?.message || "Unknown error"
+        );
+        throw error;
+      });
 
     ctx.waitUntil(syncPromise);
   }
