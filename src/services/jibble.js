@@ -165,3 +165,42 @@ export async function fetchJibbleTimeEntries(env, startDate, endDate) {
     "Import exceeded the 10,000-entry safety limit. Use a shorter date range."
   );
 }
+//added by chatgpt-function only reads Jibble
+export async function fetchJibblePeople(env) {
+  const token = await getAccessToken(env);
+
+  const url = new URL(PEOPLE_URL);
+  url.searchParams.set(
+    "$select",
+    "id,email,code,fullName"
+  );
+  url.searchParams.set("$top", "100");
+  url.searchParams.set("$count", "true");
+
+  const response = await fetch(url, {
+    headers: {
+      authorization: `Bearer ${token}`,
+      accept: "application/json"
+    }
+  });
+
+  if (!response.ok) {
+    throw new Error(`People endpoint HTTP ${response.status}`);
+  }
+
+  const data = await response.json();
+
+  if (!Array.isArray(data.value)) {
+    throw new Error("Unexpected Jibble People response");
+  }
+
+  return {
+    totalCount: data["@odata.count"] ?? data.value.length,
+    people: data.value.map(person => ({
+      id: person.id ?? null,
+      fullName: person.fullName ?? null,
+      email: person.email ?? null,
+      code: person.code ?? null
+    }))
+  };
+}
