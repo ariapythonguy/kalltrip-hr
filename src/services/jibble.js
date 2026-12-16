@@ -207,22 +207,32 @@ export async function fetchJibblePeople(env) {
 //====================================================
 // Read-only diagnostic: inspect Jibble API metadata for
 // holiday, calendar and time-off resources.
+
 export async function inspectJibbleHolidayMetadata(env) {
   const token = await getAccessToken(env);
 
   const hosts = [
-    "https://workspace.prod.jibble.io",
-    "https://time-tracking.prod.jibble.io"
+    {
+      host: "https://workspace.prod.jibble.io",
+      entities: ["Calendar", "CalendarDay", "CalendarImportSource"]
+    },
+    {
+      host: "https://time-tracking.prod.jibble.io",
+      entities: [
+        "TimeOffInterval",
+        "TimeOffApproval",
+        "TimeOffPolicy",
+        "LeaveBalance",
+        "TimeOffOverview"
+      ]
+    }
   ];
 
   const results = [];
 
-  for (const host of hosts) {
-    const url = `${host}/v1/$metadata`;
-
+  for (const item of hosts) {
     try {
-      const response = await fetch(url, {
-        method: "GET",
+      const response = await fetch(`${item.host}/v1/$metadata`, {
         headers: {
           authorization: `Bearer ${token}`,
           accept: "application/xml, text/xml"
@@ -233,14 +243,13 @@ export async function inspectJibbleHolidayMetadata(env) {
 
       if (!response.ok) {
         results.push({
-          host,
+          host: item.host,
           httpStatus: response.status,
           accessible: false
         });
         continue;
       }
 
-      // Extract entity sets and entity types from OData metadata.
       const entitySets = [
         ...body.matchAll(
           /<EntitySet\b[^>]*\bName="([^"]+)"[^>]*\bEntityType="([^"]+)"/g
@@ -250,30 +259,53 @@ export async function inspectJibbleHolidayMetadata(env) {
         entityType: match[2]
       }));
 
-      const entityTypes = [
-        ...body.matchAll(
-          /<EntityType\b[^>]*\bName="([^"]+)"/g
-        )
-      ].map(match => match[1]);
+      const entityDetails = [];
 
-      const keywords = /holiday|calendar|time.?off|leave/i;
+      for (const entity of item.entities) {
+        const regex = new RegExp(
+          `<EntityType\\b[^>]*\\bName="${entity}"[^>]*>([\\s\\S]*?)<\\/EntityType>`
+        );
+
+        const match = body.match(regex);
+
+        if (match) {
+          const properties = [
+            ...match[1].matchAll(
+              /<Property\b[^>]*\bName="([^"]+)"[^>]*\bType="([^"]+)"[^>]*\/?>/g
+            )
+          ].map(property => ({
+            name: property[1],
+            type: property[2]
+          }));
+
+          const navigationProperties = [
+            ...match[1].matchAll(
+              /<NavigationProperty\b[^>]*\bName="([^"]+)"[^>]*\bType="([^"]+)"/g
+            )
+          ].map(property => ({
+            name: property[1],
+            type: property[2]
+          }));
+
+          entityDetails.push({
+            entity,
+            properties,
+            navigationProperties
+          });
+        }
+      }
 
       results.push({
-        host,
+        host: item.host,
         httpStatus: response.status,
         accessible: true,
-        matchingEntitySets: entitySets.filter(item =>
-          keywords.test(item.name) ||
-          keywords.test(item.entityType)
-        ),
-        matchingEntityTypes: entityTypes.filter(name =>
-          keywords.test(name)
-        )
+        entitySets,
+        entityDetails
       });
 
     } catch (error) {
       results.push({
-        host,
+        host: item.host,
         accessible: false,
         error: String(error?.message || "Request failed")
       });
@@ -281,8 +313,9 @@ export async function inspectJibbleHolidayMetadata(env) {
   }
 
   return {
-    diagnostic: "jibble_holiday_metadata",
+    diagnostic: "jibble_holiday_metadata_details",
     readOnly: true,
     results
   };
 }
+
