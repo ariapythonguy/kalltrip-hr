@@ -24,15 +24,18 @@ function safeEqual(a, b) {
   ) return false;
 
   let mismatch = 0;
+
   for (let i = 0; i < a.length; i++) {
     mismatch |= a.charCodeAt(i) ^ b.charCodeAt(i);
   }
+
   return mismatch === 0;
 }
 
 function authorized(request, env) {
   const expected = env.HR_DIAGNOSTIC_TOKEN;
   const supplied = request.headers.get("authorization") || "";
+
   const bearer = supplied.startsWith("Bearer ")
     ? supplied.slice(7)
     : "";
@@ -61,10 +64,15 @@ function daysBetween(start, end) {
 
 function addDays(value, numberOfDays) {
   const date = new Date(`${value}T00:00:00Z`);
-  date.setUTCDate(date.getUTCDate() + numberOfDays);
+
+  date.setUTCDate(
+    date.getUTCDate() + numberOfDays
+  );
+
   return date.toISOString().slice(0, 10);
 }
 
+// Get today's date in India.
 function getIndiaDate() {
   const parts = new Intl.DateTimeFormat("en-GB", {
     timeZone: "Asia/Kolkata",
@@ -74,6 +82,7 @@ function getIndiaDate() {
   }).formatToParts(new Date());
 
   const values = {};
+
   for (const part of parts) {
     values[part.type] = part.value;
   }
@@ -81,6 +90,7 @@ function getIndiaDate() {
   return `${values.year}-${values.month}-${values.day}`;
 }
 
+// Return only active HR employees linked to Jibble.
 async function getActiveJibblePeople(db) {
   const result = await db.prepare(`
     SELECT id, full_name, jibble_person_id
@@ -93,6 +103,7 @@ async function getActiveJibblePeople(db) {
   return result.results || [];
 }
 
+// Import Jibble attendance for a specified date range.
 async function importJibbleEntries(env, startDate, endDate) {
   const db = env.DB;
 
@@ -105,11 +116,21 @@ async function importJibbleEntries(env, startDate, endDate) {
 
   await db.prepare(`
     INSERT INTO attendance_imports (
-      id, source, started_at, status, records_received,
-      start_date, end_date
+      id,
+      source,
+      started_at,
+      status,
+      records_received,
+      start_date,
+      end_date
     )
     VALUES (?, 'jibble', ?, 'running', 0, ?, ?)
-  `).bind(importId, startedAt, startDate, endDate).run();
+  `).bind(
+    importId,
+    startedAt,
+    startDate,
+    endDate
+  ).run();
 
   try {
     const activePeople = await getActiveJibblePeople(db);
@@ -122,7 +143,10 @@ async function importJibbleEntries(env, startDate, endDate) {
       UPDATE attendance_imports
       SET active_people_count = ?
       WHERE id = ?
-    `).bind(activePeople.length, importId).run();
+    `).bind(
+      activePeople.length,
+      importId
+    ).run();
 
     const result = await fetchJibbleTimeEntries(
       env,
@@ -130,12 +154,18 @@ async function importJibbleEntries(env, startDate, endDate) {
       endDate
     );
 
+    if (!Array.isArray(result.entries)) {
+      throw new Error("Unexpected Jibble attendance response");
+    }
+
+    // Exclude former employees and profiles not in the HR directory.
     const entries = result.entries.filter(entry =>
       activeJibbleIds.has(entry.personId)
     );
 
     let processed = 0;
 
+    // Write records in small D1 batches.
     for (let i = 0; i < entries.length; i += 50) {
       const chunk = entries.slice(i, i + 50);
 
@@ -178,6 +208,7 @@ async function importJibbleEntries(env, startDate, endDate) {
       });
 
       await db.batch(statements);
+
       processed += chunk.length;
     }
 
@@ -243,8 +274,7 @@ async function getSyncCheckpoint(db) {
   return row.last_successful_date;
 }
 
-// Import all outstanding dates, in batches of up to 31 days.
-// The checkpoint advances only after a successful batch.
+// Recover missing dates and re-import the latest 7 calendar days.
 async function runCatchUp(env) {
   const db = env.DB;
 
@@ -253,24 +283,23 @@ async function runCatchUp(env) {
   }
 
   const today = getIndiaDate();
-  let checkpoint = await getSyncCheckpoint(db);
 
-  if (checkpoint >= today) {
-    return {
-      status: "up_to_date",
-      lastSuccessfulDate: checkpoint,
-      today,
-      batches: []
-    };
-  }
+  let checkpoint = await getSyncCheckpoint(db);
 
   const batches = [];
   const maxBatchesPerRun = 10;
 
-  while (checkpoint < today && batches.length < maxBatchesPerRun) {
+  // PHASE 1: Recover all outstanding dates after checkpoint.
+  while (
+    checkpoint < today &&
+    batches.length < maxBatchesPerRun
+  ) {
     const startDate = addDays(checkpoint, 1);
+
     const proposedEnd = addDays(startDate, 30);
-    const endDate = proposedEnd < today ? proposedEnd : today;
+
+    const endDate =
+      proposedEnd < today ? proposedEnd : today;
 
     const result = await importJibbleEntries(
       env,
@@ -278,7 +307,7 @@ async function runCatchUp(env) {
       endDate
     );
 
-    // Advance checkpoint only after import completed successfully.
+    // Advance checkpoint only after successful import.
     await db.prepare(`
       UPDATE attendance_sync_state
       SET last_successful_date = ?,
@@ -287,17 +316,47 @@ async function runCatchUp(env) {
     `).bind(endDate).run();
 
     checkpoint = endDate;
-    batches.push(result);
+
+    batches.push({
+      type: "checkpoint_recovery",
+      ...result
+    });
   }
 
+  // PHASE 2: Re-import the latest 7 calendar days.
+  // This captures recent corrections made in Jibble.
+  const rollingStart = addDays(today, -6);
+
+  const rollingResult = await importJibbleEntries(
+    env,
+    rollingStart,
+    today
+  );
+
+  batches.push({
+    type: "rolling_7_day_resync",
+    ...rollingResult
+  });
+
   return {
-    status: checkpoint >= today ? "caught_up" : "more_pending",
+    status: checkpoint >= today
+      ? "caught_up"
+      : "more_pending",
+
     lastSuccessfulDate: checkpoint,
     today,
+
+    rollingResync: {
+      startDate: rollingStart,
+      endDate: today,
+      status: rollingResult.status
+    },
+
     batches
   };
 }
 
+// Admin monitoring information.
 async function getSyncStatus(db) {
   const checkpoint = await db.prepare(`
     SELECT last_successful_date, updated_at
@@ -333,15 +392,21 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
 
-    if (request.method === "GET" && url.pathname === "/") {
+    if (
+      request.method === "GET" &&
+      url.pathname === "/"
+    ) {
       return json({
         application: "Kall Trip HR",
         status: "running",
-        checkpoint: "C"
+        checkpoint: "D"
       });
     }
 
-    if (request.method === "GET" && url.pathname === "/health") {
+    if (
+      request.method === "GET" &&
+      url.pathname === "/health"
+    ) {
       return json({ status: "ok" });
     }
 
@@ -351,6 +416,7 @@ export default {
       }
 
       try {
+        // Jibble people directory preview.
         if (
           request.method === "GET" &&
           url.pathname === "/_admin/jibble-people-preview"
@@ -364,6 +430,7 @@ export default {
           });
         }
 
+        // Jibble connectivity diagnostic.
         if (
           request.method === "GET" &&
           url.pathname === "/_admin/jibble-check"
@@ -374,6 +441,7 @@ export default {
           });
         }
 
+        // Attendance diagnostic for a particular date.
         if (
           request.method === "GET" &&
           url.pathname === "/_admin/jibble-time-check"
@@ -392,6 +460,7 @@ export default {
           });
         }
 
+        // Sync history and checkpoint monitoring.
         if (
           request.method === "GET" &&
           url.pathname === "/_admin/jibble-sync-status"
@@ -402,7 +471,7 @@ export default {
           });
         }
 
-        // Start or resume historical backfill and daily catch-up.
+        // Start or resume historical backfill and rolling sync.
         if (
           request.method === "POST" &&
           url.pathname === "/_admin/jibble-sync-now"
@@ -415,7 +484,7 @@ export default {
           });
         }
 
-        // Existing manual import route retained.
+        // Manual attendance import.
         if (
           request.method === "POST" &&
           url.pathname === "/_admin/jibble-import"
@@ -432,7 +501,10 @@ export default {
 
           const { startDate, endDate } = body || {};
 
-          if (!validDate(startDate) || !validDate(endDate)) {
+          if (
+            !validDate(startDate) ||
+            !validDate(endDate)
+          ) {
             return json({
               error:
                 "Supply valid startDate and endDate in YYYY-MM-DD format"
@@ -493,6 +565,7 @@ export default {
           "Scheduled Jibble catch-up failed:",
           error?.message || "Unknown error"
         );
+
         throw error;
       });
 
