@@ -318,4 +318,72 @@ export async function inspectJibbleHolidayMetadata(env) {
     results
   };
 }
+// new code to get api calendar details 1612-2026
+export async function inspectJibbleHolidayCalendar(env) {
+  const token = await getAccessToken(env);
+  const base = "https://workspace.prod.jibble.io/v1";
+
+  async function getResource(path) {
+    const response = await fetch(`${base}/${path}`, {
+      headers: {
+        authorization: `Bearer ${token}`,
+        accept: "application/json"
+      }
+    });
+
+    const body = await response.text();
+
+    if (!response.ok) {
+      return {
+        ok: false,
+        httpStatus: response.status,
+        body: body.slice(0, 3000)
+      };
+    }
+
+    try {
+      return {
+        ok: true,
+        data: JSON.parse(body)
+      };
+    } catch {
+      return {
+        ok: true,
+        raw: body.slice(0, 3000)
+      };
+    }
+  }
+
+  const calendars = await getResource(
+    "Calendars?$filter=name%20eq%20%27KT_Holidays_2027%27"
+  );
+
+  if (!calendars.ok) {
+    return {
+      diagnostic: "holiday_calendar_preview",
+      calendars
+    };
+  }
+
+  const calendarList = calendars.data?.value || [];
+  const calendarResults = [];
+
+  for (const calendar of calendarList) {
+    const days = await getResource(
+      `CalendarDays?$filter=calendarId%20eq%20${calendar.id}`
+    );
+
+    calendarResults.push({
+      calendar,
+      days
+    });
+  }
+
+  return {
+    diagnostic: "holiday_calendar_preview",
+    readOnly: true,
+    calendarsFound: calendarList.length,
+    results: calendarResults
+  };
+}
 
