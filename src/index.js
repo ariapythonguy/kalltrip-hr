@@ -17,8 +17,11 @@ function json(data, status = 200) {
 }
 
 function safeEqual(a, b) {
-  if (typeof a !== "string" || typeof b !== "string" ||
-      a.length !== b.length) return false;
+  if (
+    typeof a !== "string" ||
+    typeof b !== "string" ||
+    a.length !== b.length
+  ) return false;
 
   let mismatch = 0;
   for (let i = 0; i < a.length; i++) {
@@ -31,16 +34,20 @@ function authorized(request, env) {
   const expected = env.HR_DIAGNOSTIC_TOKEN;
   const supplied = request.headers.get("authorization") || "";
   const bearer = supplied.startsWith("Bearer ")
-    ? supplied.slice(7) : "";
+    ? supplied.slice(7)
+    : "";
 
   return expected && safeEqual(bearer, expected);
 }
 
 function validDate(value) {
-  if (typeof value !== "string" ||
-      !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  if (
+    typeof value !== "string" ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(value)
+  ) return false;
 
   const date = new Date(`${value}T00:00:00Z`);
+
   return !Number.isNaN(date.getTime()) &&
     date.toISOString().slice(0, 10) === value;
 }
@@ -52,10 +59,42 @@ function daysBetween(start, end) {
   ) / 86400000;
 }
 
+// Get today's date in India, independent of the UTC date.
+function getIndiaDate() {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit"
+  }).formatToParts(new Date());
+
+  const values = {};
+  for (const part of parts) {
+    values[part.type] = part.value;
+  }
+
+  return `${values.year}-${values.month}-${values.day}`;
+}
+
+// Return only active HR employees linked to Jibble.
+async function getActiveJibblePeople(db) {
+  const result = await db.prepare(`
+    SELECT id, full_name, jibble_person_id
+    FROM employees
+    WHERE employment_status = 'active'
+      AND jibble_person_id IS NOT NULL
+      AND jibble_person_id != ''
+  `).all();
+
+  return result.results || [];
+}
+
 async function importJibbleEntries(env, startDate, endDate) {
   const db = env.DB;
 
-  if (!db) throw new Error("D1 database binding DB is missing");
+  if (!db) {
+    throw new Error("D1 database binding DB is missing");
+  }
 
   const importId = crypto.randomUUID();
   const startedAt = new Date().toISOString();
@@ -67,11 +106,25 @@ async function importJibbleEntries(env, startDate, endDate) {
   `).bind(importId, startedAt).run();
 
   try {
-    const result = await fetchJibbleTimeEntries(
-      env, startDate, endDate
+    // Get active employees from the HR database.
+    const activePeople = await getActiveJibblePeople(db);
+
+    const activeJibbleIds = new Set(
+      activePeople.map(person => person.jibble_person_id)
     );
 
-    const entries = result.entries;
+    // Fetch Jibble entries for the requested date range.
+    const result = await fetchJibbleTimeEntries(
+      env,
+      startDate,
+      endDate
+    );
+
+    // Retain only entries belonging to active HR employees.
+    const entries = result.entries.filter(entry =>
+      activeJibbleIds.has(entry.personId)
+    );
+
     let processed = 0;
 
     // Small batches keep each D1 batch manageable.
@@ -137,6 +190,8 @@ async function importJibbleEntries(env, startDate, endDate) {
       status: "success",
       startDate,
       endDate,
+      activePeopleCount: activePeople.length,
+      recordsFetched: result.entries.length,
       recordsReceived: processed,
       pagesFetched: result.pagesFetched,
       jibbleReportedTotal: result.reportedTotal
@@ -167,7 +222,7 @@ export default {
       return json({
         application: "Kall Trip HR",
         status: "running",
-        checkpoint: "A"
+        checkpoint: "B"
       });
     }
 
@@ -181,10 +236,11 @@ export default {
       }
 
       try {
-
-        // Preview Jibble directory without importing employee records.
-        if (request.method === "GET" &&
-            url.pathname === "/_admin/jibble-people-preview") {
+        // Read-only Jibble directory preview.
+        if (
+          request.method === "GET" &&
+          url.pathname === "/_admin/jibble-people-preview"
+        ) {
           const result = await fetchJibblePeople(env);
 
           return json({
@@ -194,16 +250,22 @@ export default {
           });
         }
 
-        if (request.method === "GET" &&
-            url.pathname === "/_admin/jibble-check") {
+        // Jibble connectivity diagnostic.
+        if (
+          request.method === "GET" &&
+          url.pathname === "/_admin/jibble-check"
+        ) {
           return json({
             ok: true,
             jibble: await jibbleConnectivityCheck(env)
           });
         }
 
-        if (request.method === "GET" &&
-            url.pathname === "/_admin/jibble-time-check") {
+        // Attendance diagnostic for a particular date.
+        if (
+          request.method === "GET" &&
+          url.pathname === "/_admin/jibble-time-check"
+        ) {
           const date = url.searchParams.get("date");
 
           if (!validDate(date)) {
@@ -218,8 +280,11 @@ export default {
           });
         }
 
-        if (request.method === "POST" &&
-            url.pathname === "/_admin/jibble-import") {
+        // Manual attendance import.
+        if (
+          request.method === "POST" &&
+          url.pathname === "/_admin/jibble-import"
+        ) {
           let body;
 
           try {
@@ -252,10 +317,15 @@ export default {
           }
 
           const result = await importJibbleEntries(
-            env, startDate, endDate
+            env,
+            startDate,
+            endDate
           );
 
-          return json({ ok: true, import: result });
+          return json({
+            ok: true,
+            import: result
+          });
         }
 
       } catch (error) {
@@ -272,5 +342,34 @@ export default {
     }
 
     return json({ error: "Not found" }, 404);
+  },
+
+  // Cloudflare scheduled Cron handler.
+  async scheduled(controller, env, ctx) {
+    const today = getIndiaDate();
+
+    console.log(
+      `Starting scheduled Jibble sync for ${today}`
+    );
+
+    const syncPromise = importJibbleEntries(
+      env,
+      today,
+      today
+    ).then(result => {
+      console.log(
+        "Scheduled Jibble sync successful:",
+        JSON.stringify(result)
+      );
+      return result;
+    }).catch(error => {
+      console.error(
+        "Scheduled Jibble sync failed:",
+        error?.message || "Unknown error"
+      );
+      throw error;
+    });
+
+    ctx.waitUntil(syncPromise);
   }
 };
