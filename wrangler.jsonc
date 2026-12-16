@@ -1,3 +1,4 @@
+
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "kalltrip-hr",
@@ -6,6 +7,11 @@
   "workers_dev": true,
   "vars": {
     "APP_ENV": "development"
+  },
+  "triggers": {
+    "crons": [
+      "0 15 * * 1-6"
+    ]
   },
   "d1_databases": [
     {
