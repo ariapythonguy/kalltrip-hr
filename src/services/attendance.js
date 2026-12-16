@@ -3,11 +3,19 @@ function parseTime(value) {
   if (!value) return null;
 
   const timestamp = Date.parse(value);
-
   return Number.isFinite(timestamp) ? timestamp : null;
 }
 
-function calculateDay(entries) {
+function getIndiaDate() {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit"
+  }).format(new Date());
+}
+
+function calculateDay(entries, isToday) {
   const sorted = [...entries].sort((a, b) => {
     return (parseTime(a.entry_time_utc) ?? 0) -
       (parseTime(b.entry_time_utc) ?? 0);
@@ -41,8 +49,6 @@ function calculateDay(entries) {
         firstIn = entry.local_time || entry.entry_time_utc;
       }
 
-      // A second In before an Out means the earlier In
-      // has no matching Out.
       if (openIn !== null) {
         unmatchedIns++;
       }
@@ -74,7 +80,6 @@ function calculateDay(entries) {
     }
   }
 
-  // Any remaining In has no matching Out.
   if (openIn !== null) {
     unmatchedIns++;
   }
@@ -83,8 +88,22 @@ function calculateDay(entries) {
     totalMilliseconds / 60000
   );
 
+  const isOpen =
+    isToday &&
+    unmatchedIns > 0 &&
+    unmatchedOuts === 0 &&
+    openIn !== null;
+
   const hasMissingPunch =
-    unmatchedIns > 0 || unmatchedOuts > 0;
+    !isOpen && (unmatchedIns > 0 || unmatchedOuts > 0);
+
+  let status = "present";
+
+  if (isOpen) {
+    status = "open";
+  } else if (hasMissingPunch) {
+    status = "incomplete";
+  }
 
   return {
     firstIn,
@@ -94,7 +113,8 @@ function calculateDay(entries) {
     unmatchedIns,
     unmatchedOuts,
     hasMissingPunch,
-    status: hasMissingPunch ? "incomplete" : "present"
+    isOpen,
+    status
   };
 }
 
@@ -106,6 +126,8 @@ export async function calculateAttendance(
   if (!db) {
     throw new Error("D1 database binding DB is missing");
   }
+
+  const today = getIndiaDate();
 
   const result = await db.prepare(`
     SELECT
@@ -148,14 +170,19 @@ export async function calculateAttendance(
   let calculated = 0;
   let incomplete = 0;
   let present = 0;
+  let open = 0;
 
   for (const day of days.values()) {
-    const summary = calculateDay(day.entries);
+    const summary = calculateDay(
+      day.entries,
+      day.date === today
+    );
 
     const notes = {
       validPairs: summary.validPairs,
       unmatchedIns: summary.unmatchedIns,
       unmatchedOuts: summary.unmatchedOuts,
+      openShift: summary.isOpen,
       calculation: "elapsed_time_without_break_deduction"
     };
 
@@ -212,7 +239,9 @@ export async function calculateAttendance(
 
     calculated++;
 
-    if (summary.status === "incomplete") {
+    if (summary.status === "open") {
+      open++;
+    } else if (summary.status === "incomplete") {
       incomplete++;
     } else {
       present++;
@@ -225,6 +254,7 @@ export async function calculateAttendance(
     sourceEntriesRead: rows.length,
     employeeDaysCalculated: calculated,
     presentDays: present,
+    openDays: open,
     incompleteDays: incomplete
   };
 }
