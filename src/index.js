@@ -1,4 +1,8 @@
-import { jibbleConnectivityCheck } from "./services/jibble.js";
+
+import {
+  jibbleConnectivityCheck,
+  jibbleTimeEntriesCheck
+} from "./services/jibble.js";
 
 function json(data, status = 200) {
   return new Response(JSON.stringify(data, null, 2), {
@@ -11,10 +15,23 @@ function json(data, status = 200) {
 }
 
 function safeEqual(a, b) {
-  if (typeof a !== "string" || typeof b !== "string" || a.length !== b.length) return false;
+  if (typeof a !== "string" || typeof b !== "string" ||
+      a.length !== b.length) return false;
+
   let mismatch = 0;
-  for (let i = 0; i < a.length; i++) mismatch |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  for (let i = 0; i < a.length; i++) {
+    mismatch |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
   return mismatch === 0;
+}
+
+function authorized(request, env) {
+  const expected = env.HR_DIAGNOSTIC_TOKEN;
+  const supplied = request.headers.get("authorization") || "";
+  const bearer = supplied.startsWith("Bearer ")
+    ? supplied.slice(7) : "";
+
+  return expected && safeEqual(bearer, expected);
 }
 
 export default {
@@ -25,33 +42,48 @@ export default {
       return json({
         application: "Kall Trip HR",
         status: "running",
-        checkpoint: "A",
-        note: "Initial foundation only. No employee records are stored yet."
+        checkpoint: "A"
       });
     }
 
     if (request.method === "GET" && url.pathname === "/health") {
-      return json({ status: "ok", app: "kalltrip-hr" });
+      return json({ status: "ok" });
     }
 
-    if (request.method === "GET" && url.pathname === "/_admin/jibble-check") {
-      const expected = env.HR_DIAGNOSTIC_TOKEN;
-      const supplied = request.headers.get("authorization") || "";
-      const bearer = supplied.startsWith("Bearer ") ? supplied.slice(7) : "";
+    if (request.method === "GET" &&
+        url.pathname.startsWith("/_admin/")) {
 
-      if (!expected || !safeEqual(bearer, expected)) {
+      if (!authorized(request, env)) {
         return json({ error: "Unauthorized" }, 401);
       }
 
       try {
-        const result = await jibbleConnectivityCheck(env);
-        return json({ ok: true, jibble: result });
+        if (url.pathname === "/_admin/jibble-check") {
+          return json({
+            ok: true,
+            jibble: await jibbleConnectivityCheck(env)
+          });
+        }
+
+        if (url.pathname === "/_admin/jibble-time-check") {
+          const date = url.searchParams.get("date");
+
+          if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+            return json({
+              error: "Supply date=YYYY-MM-DD"
+            }, 400);
+          }
+
+          return json({
+            ok: true,
+            jibble: await jibbleTimeEntriesCheck(env, date)
+          });
+        }
       } catch (error) {
-        // Do not return tokens, secrets, or raw upstream response bodies.
-        console.error("Jibble connectivity check failed:", error?.message || "Unknown error");
+        console.error("Jibble diagnostic failed:", error?.message || "Unknown error");
         return json({
           ok: false,
-          error: "Jibble connectivity test failed. Check Worker logs for the diagnostic message."
+          error: "Jibble request failed. Check Worker logs."
         }, 502);
       }
     }
