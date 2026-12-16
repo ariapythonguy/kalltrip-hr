@@ -6,6 +6,11 @@ import {
   fetchJibblePeople
 } from "./services/jibble.js";
 
+import {
+  calculateAttendance
+} from "./services/attendance.js";
+
+
 function json(data, status = 200) {
   return new Response(JSON.stringify(data, null, 2), {
     status,
@@ -15,6 +20,7 @@ function json(data, status = 200) {
     }
   });
 }
+
 
 function safeEqual(a, b) {
   if (
@@ -32,6 +38,7 @@ function safeEqual(a, b) {
   return mismatch === 0;
 }
 
+
 function authorized(request, env) {
   const expected = env.HR_DIAGNOSTIC_TOKEN;
   const supplied = request.headers.get("authorization") || "";
@@ -42,6 +49,7 @@ function authorized(request, env) {
 
   return expected && safeEqual(bearer, expected);
 }
+
 
 function validDate(value) {
   if (
@@ -55,12 +63,14 @@ function validDate(value) {
     date.toISOString().slice(0, 10) === value;
 }
 
+
 function daysBetween(start, end) {
   return (
     Date.parse(`${end}T00:00:00Z`) -
     Date.parse(`${start}T00:00:00Z`)
   ) / 86400000;
 }
+
 
 function addDays(value, numberOfDays) {
   const date = new Date(`${value}T00:00:00Z`);
@@ -71,6 +81,7 @@ function addDays(value, numberOfDays) {
 
   return date.toISOString().slice(0, 10);
 }
+
 
 // Get today's date in India.
 function getIndiaDate() {
@@ -90,6 +101,7 @@ function getIndiaDate() {
   return `${values.year}-${values.month}-${values.day}`;
 }
 
+
 // Return only active HR employees linked to Jibble.
 async function getActiveJibblePeople(db) {
   const result = await db.prepare(`
@@ -102,6 +114,7 @@ async function getActiveJibblePeople(db) {
 
   return result.results || [];
 }
+
 
 // Import Jibble attendance for a specified date range.
 async function importJibbleEntries(env, startDate, endDate) {
@@ -257,6 +270,7 @@ async function importJibbleEntries(env, startDate, endDate) {
   }
 }
 
+
 // Read the last successfully completed date.
 async function getSyncCheckpoint(db) {
   const row = await db.prepare(`
@@ -273,6 +287,7 @@ async function getSyncCheckpoint(db) {
 
   return row.last_successful_date;
 }
+
 
 // Recover missing dates and re-import the latest 7 calendar days.
 async function runCatchUp(env) {
@@ -295,7 +310,6 @@ async function runCatchUp(env) {
     batches.length < maxBatchesPerRun
   ) {
     const startDate = addDays(checkpoint, 1);
-
     const proposedEnd = addDays(startDate, 30);
 
     const endDate =
@@ -356,6 +370,7 @@ async function runCatchUp(env) {
   };
 }
 
+
 // Admin monitoring information.
 async function getSyncStatus(db) {
   const checkpoint = await db.prepare(`
@@ -388,6 +403,7 @@ async function getSyncStatus(db) {
   };
 }
 
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -416,6 +432,7 @@ export default {
       }
 
       try {
+
         // Jibble people directory preview.
         if (
           request.method === "GET" &&
@@ -430,6 +447,7 @@ export default {
           });
         }
 
+
         // Jibble connectivity diagnostic.
         if (
           request.method === "GET" &&
@@ -440,6 +458,7 @@ export default {
             jibble: await jibbleConnectivityCheck(env)
           });
         }
+
 
         // Attendance diagnostic for a particular date.
         if (
@@ -460,6 +479,7 @@ export default {
           });
         }
 
+
         // Sync history and checkpoint monitoring.
         if (
           request.method === "GET" &&
@@ -470,6 +490,7 @@ export default {
             sync: await getSyncStatus(env.DB)
           });
         }
+
 
         // Start or resume historical backfill and rolling sync.
         if (
@@ -483,6 +504,60 @@ export default {
             sync: result
           });
         }
+
+
+        // Calculate daily attendance summaries.
+        if (
+          request.method === "POST" &&
+          url.pathname === "/_admin/attendance-calculate"
+        ) {
+          let body;
+
+          try {
+            body = await request.json();
+          } catch {
+            return json({
+              error: "Request body must be valid JSON"
+            }, 400);
+          }
+
+          const { startDate, endDate } = body || {};
+
+          if (
+            !validDate(startDate) ||
+            !validDate(endDate)
+          ) {
+            return json({
+              error:
+                "Supply valid startDate and endDate in YYYY-MM-DD format"
+            }, 400);
+          }
+
+          if (endDate < startDate) {
+            return json({
+              error: "endDate cannot be before startDate"
+            }, 400);
+          }
+
+          if (daysBetween(startDate, endDate) > 30) {
+            return json({
+              error:
+                "Maximum calculation range is 31 calendar days"
+            }, 400);
+          }
+
+          const result = await calculateAttendance(
+            env.DB,
+            startDate,
+            endDate
+          );
+
+          return json({
+            ok: true,
+            attendance: result
+          });
+        }
+
 
         // Manual attendance import.
         if (
@@ -550,6 +625,7 @@ export default {
 
     return json({ error: "Not found" }, 404);
   },
+
 
   // Cloudflare scheduled Cron handler.
   async scheduled(controller, env, ctx) {
