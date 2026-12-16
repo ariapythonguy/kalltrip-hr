@@ -13,6 +13,7 @@ import {
 } from "./services/attendance.js";
 
 
+
 function json(data, status = 200) {
   return new Response(JSON.stringify(data, null, 2), {
     status,
@@ -445,7 +446,11 @@ export default {
             diagnostic: await inspectJibbleHolidayMetadata(env)
           });
         }
-
+// new code for checking 
+        if (url.pathname === "/_admin/jibble-calendar-leave-preview" && request.method === "GET") {
+  const result = await inspectJibbleCalendarAndLeave(env);
+  return json({ ok: true, diagnostic: result });
+}
 
         // Read-only preview of the Jibble holiday calendar.
         if (
