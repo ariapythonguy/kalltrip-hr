@@ -3,7 +3,8 @@ import {
   jibbleConnectivityCheck,
   jibbleTimeEntriesCheck,
   fetchJibbleTimeEntries,
-  fetchJibblePeople
+  fetchJibblePeople,
+  inspectJibbleHolidayMetadata
 } from "./services/jibble.js";
 
 import {
@@ -432,6 +433,18 @@ export default {
       }
 
       try {
+
+        // Read-only Jibble holiday API metadata diagnostic.
+        if (
+          request.method === "GET" &&
+          url.pathname === "/_admin/jibble-holiday-metadata"
+        ) {
+          return json({
+            ok: true,
+            diagnostic: await inspectJibbleHolidayMetadata(env)
+          });
+        }
+
 
         // Jibble people directory preview.
         if (
