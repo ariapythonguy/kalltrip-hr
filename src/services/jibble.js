@@ -387,3 +387,68 @@ export async function inspectJibbleHolidayCalendar(env) {
   };
 }
 
+
+// Read-only diagnostic: verify holiday-calendar assignments
+// and inspect Jibble time-off records.
+export async function inspectJibbleCalendarAndLeave(env) {
+  const token = await getAccessToken(env);
+
+  const calendarId = "2a57b5bf-57e0-4036-a7dd-5d9b1522ae55";
+
+  async function getPreview(url, label) {
+    try {
+      const response = await fetch(url, {
+        method: "GET",
+        headers: {
+          authorization: `Bearer ${token}`,
+          accept: "application/json"
+        }
+      });
+
+      const body = await response.text();
+      let data;
+
+      try {
+        data = JSON.parse(body);
+      } catch {
+        data = { responseText: body.slice(0, 3000) };
+      }
+
+      return {
+        label,
+        httpStatus: response.status,
+        ok: response.ok,
+        data
+      };
+    } catch (error) {
+      return {
+        label,
+        ok: false,
+        error: String(error?.message || "Request failed")
+      };
+    }
+  }
+
+  // Check the calendar and its assigned people.
+  const calendarUrl =
+    `https://workspace.prod.jibble.io/v1/Calendars(${calendarId})?$expand=people`;
+
+  // Retrieve time-off records with employee and approval details.
+  // Initially retrieve up to 100 records without a date filter.
+  // This avoids assuming an OData date-filter format.
+  const leaveUrl =
+    "https://time-tracking.prod.jibble.io/v1/TimeOffIntervals" +
+    "?$expand=person,approvals&$orderby=startDate%20asc&$top=100";
+
+  const [calendarAssignment, timeOffRecords] = await Promise.all([
+    getPreview(calendarUrl, "calendar_assignment"),
+    getPreview(leaveUrl, "time_off_records")
+  ]);
+
+  return {
+    diagnostic: "jibble_calendar_assignment_and_leave",
+    readOnly: true,
+    calendarAssignment,
+    timeOffRecords
+  };
+}
