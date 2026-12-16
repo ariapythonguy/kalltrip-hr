@@ -204,3 +204,85 @@ export async function fetchJibblePeople(env) {
     }))
   };
 }
+//====================================================
+// Read-only diagnostic: inspect Jibble API metadata for
+// holiday, calendar and time-off resources.
+export async function inspectJibbleHolidayMetadata(env) {
+  const token = await getAccessToken(env);
+
+  const hosts = [
+    "https://workspace.prod.jibble.io",
+    "https://time-tracking.prod.jibble.io"
+  ];
+
+  const results = [];
+
+  for (const host of hosts) {
+    const url = `${host}/v1/$metadata`;
+
+    try {
+      const response = await fetch(url, {
+        method: "GET",
+        headers: {
+          authorization: `Bearer ${token}`,
+          accept: "application/xml, text/xml"
+        }
+      });
+
+      const body = await response.text();
+
+      if (!response.ok) {
+        results.push({
+          host,
+          httpStatus: response.status,
+          accessible: false
+        });
+        continue;
+      }
+
+      // Extract entity sets and entity types from OData metadata.
+      const entitySets = [
+        ...body.matchAll(
+          /<EntitySet\b[^>]*\bName="([^"]+)"[^>]*\bEntityType="([^"]+)"/g
+        )
+      ].map(match => ({
+        name: match[1],
+        entityType: match[2]
+      }));
+
+      const entityTypes = [
+        ...body.matchAll(
+          /<EntityType\b[^>]*\bName="([^"]+)"/g
+        )
+      ].map(match => match[1]);
+
+      const keywords = /holiday|calendar|time.?off|leave/i;
+
+      results.push({
+        host,
+        httpStatus: response.status,
+        accessible: true,
+        matchingEntitySets: entitySets.filter(item =>
+          keywords.test(item.name) ||
+          keywords.test(item.entityType)
+        ),
+        matchingEntityTypes: entityTypes.filter(name =>
+          keywords.test(name)
+        )
+      });
+
+    } catch (error) {
+      results.push({
+        host,
+        accessible: false,
+        error: String(error?.message || "Request failed")
+      });
+    }
+  }
+
+  return {
+    diagnostic: "jibble_holiday_metadata",
+    readOnly: true,
+    results
+  };
+}
