@@ -13,7 +13,7 @@ async function getBalance(db, employeeId) {
   const row = await db.prepare(`SELECT COALESCE(SUM(quantity_days), 0) AS balance FROM leave_balance_ledger WHERE employee_id = ?`).bind(employeeId).first();
   return Math.max(0, Number(row?.balance || 0));
 }
-async function countRequestedWorkingDays(db, employeeId, startDate, endDate) {
+export async function countRequestedWorkingDays(db, employeeId, startDate, endDate) {
   const exceptions = await db.prepare(`
     SELECT attendance_date, exception_type FROM work_calendar_exceptions
     WHERE attendance_date >= ? AND attendance_date <= ? AND (employee_id IS NULL OR employee_id = ?)
