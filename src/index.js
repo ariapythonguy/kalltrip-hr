@@ -19,6 +19,14 @@ import {
   logoutEmployee
 } from "./services/auth.js";
 
+import {
+  listMyLeaveRequests,
+  createLeaveRequest,
+  cancelLeaveRequest,
+  listAllLeaveRequests,
+  reviewLeaveRequest
+} from "./services/leave.js";
+
 
 
 function json(data, status = 200) {
@@ -465,6 +473,44 @@ export default {
       } catch (error) {
         console.error("Logout failed:", error?.message || "Unknown error");
         return json({ error: "Unable to sign out." }, 500);
+      }
+    }
+
+    // Employee leave request APIs.
+    if (url.pathname === "/api/leave/requests" && request.method === "GET") {
+      const employee = await getCurrentEmployee(request, env);
+      if (!employee) return json({ error: "Unauthorized" }, 401);
+      return await listMyLeaveRequests(env.DB, employee.id);
+    }
+
+    if (url.pathname === "/api/leave/requests" && request.method === "POST") {
+      const employee = await getCurrentEmployee(request, env);
+      if (!employee) return json({ error: "Unauthorized" }, 401);
+      return await createLeaveRequest(request, env.DB, employee.id);
+    }
+
+    if (url.pathname.startsWith("/api/leave/requests/") &&
+        url.pathname.endsWith("/cancel") && request.method === "POST") {
+      const employee = await getCurrentEmployee(request, env);
+      if (!employee) return json({ error: "Unauthorized" }, 401);
+      const requestId = url.pathname.split("/")[4];
+      return await cancelLeaveRequest(env.DB, employee.id, requestId);
+    }
+
+    // Admin-only leave review APIs.
+    if (url.pathname.startsWith("/api/admin/leave/")) {
+      const employee = await getCurrentEmployee(request, env);
+      if (!employee || employee.role !== "admin") {
+        return json({ error: "Admin access required." }, 403);
+      }
+
+      if (url.pathname === "/api/admin/leave/requests" && request.method === "GET") {
+        return await listAllLeaveRequests(env.DB);
+      }
+
+      const match = url.pathname.match(/^\\/api\\/admin\\/leave\\/requests\\/([^/]+)\\/review$/);
+      if (match && request.method === "POST") {
+        return await reviewLeaveRequest(request, env.DB, employee.id, match[1]);
       }
     }
 
