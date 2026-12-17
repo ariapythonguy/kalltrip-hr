@@ -27,6 +27,8 @@ import {
   reviewLeaveRequest
 } from "./services/leave.js";
 
+import { getMyLeavePreview } from "./services/leave-entitlements.js";
+
 import {
   getMyMonthlyStatistics,
   getAdminMonthlyStatistics,
@@ -480,7 +482,15 @@ export default {
         console.error("Logout failed:", error?.message || "Unknown error");
         return json({ error: "Unable to sign out." }, 500);
       }
-    } \n\n    if (url.pathname === "/api/leave/preview" && request.method === "GET") {\n      const employee = await getCurrentEmployee(request, env);\n      if (!employee) return json({ error: "Unauthorized" }, 401);\n      return await getMyLeavePreview(env.DB, employee.id, url.searchParams.get("startDate"), url.searchParams.get("endDate"));\n    }\n\n    // Employee leave request APIs.
+    } 
+
+    if (url.pathname === "/api/leave/preview" && request.method === "GET") {
+      const employee = await getCurrentEmployee(request, env);
+      if (!employee) return json({ error: "Unauthorized" }, 401);
+      return await getMyLeavePreview(env.DB, employee.id, url.searchParams.get("startDate"), url.searchParams.get("endDate"));
+    }
+
+    // Employee leave request APIs.
     if (url.pathname === "/api/leave/requests" && request.method === "GET") {
       const employee = await getCurrentEmployee(request, env);
       if (!employee) return json({ error: "Unauthorized" }, 401);
