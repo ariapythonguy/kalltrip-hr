@@ -429,6 +429,45 @@ export default {
       return json({ status: "ok" });
     }
 
+    // Employee OTP authentication API.
+    if (url.pathname === "/api/auth/request-otp" && request.method === "POST") {
+      try {
+        return await requestLoginOtp(request, env);
+      } catch (error) {
+        console.error("OTP request failed:", error?.message || "Unknown error");
+        return json({ error: "Unable to process the login request." }, 500);
+      }
+    }
+
+    if (url.pathname === "/api/auth/verify-otp" && request.method === "POST") {
+      try {
+        return await verifyLoginOtp(request, env);
+      } catch (error) {
+        console.error("OTP verification failed:", error?.message || "Unknown error");
+        return json({ error: "Unable to verify the login code." }, 500);
+      }
+    }
+
+    if (url.pathname === "/api/auth/me" && request.method === "GET") {
+      try {
+        const employee = await getCurrentEmployee(request, env);
+        if (!employee) return json({ authenticated: false }, 401);
+        return json({ authenticated: true, employee });
+      } catch (error) {
+        console.error("Session lookup failed:", error?.message || "Unknown error");
+        return json({ error: "Unable to check the login session." }, 500);
+      }
+    }
+
+    if (url.pathname === "/api/auth/logout" && request.method === "POST") {
+      try {
+        return await logoutEmployee(request, env);
+      } catch (error) {
+        console.error("Logout failed:", error?.message || "Unknown error");
+        return json({ error: "Unable to sign out." }, 500);
+      }
+    }
+
     if (url.pathname.startsWith("/_admin/")) {
       if (!authorized(request, env)) {
         return json({ error: "Unauthorized" }, 401);
