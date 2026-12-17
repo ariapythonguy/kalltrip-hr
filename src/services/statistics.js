@@ -46,7 +46,7 @@ async function getEmployeeStats(db, employee, month, today, detailed = false) {
   const monthStart = month + "-01";
   const monthEnd = month + "-31";
 
-  const [attendanceResult, exceptionResult, leaveResult, pendingResult] = await Promise.all([
+  const [attendanceResult, exceptionResult, leaveResult, pendingResult, openingBalanceRow, availableBalanceRow, accrualCycle] = await Promise.all([
     db.prepare(`
       SELECT attendance_date, first_in, last_out, total_worked_minutes,
              total_worked_hours, entry_count, has_missing_punch,
@@ -74,7 +74,10 @@ async function getEmployeeStats(db, employee, month, today, detailed = false) {
       FROM leave_requests
       WHERE employee_id = ? AND status = 'pending'
         AND start_date <= ? AND end_date >= ?
-    `).bind(employee.id, monthEnd, monthStart).first()
+    `).bind(employee.id, monthEnd, monthStart).first(),
+    db.prepare("SELECT COALESCE(SUM(quantity_days),0) AS balance FROM leave_balance_ledger WHERE employee_id = ? AND transaction_date < ?").bind(employee.id, monthStart).first(),
+    db.prepare("SELECT COALESCE(SUM(quantity_days),0) AS balance FROM leave_balance_ledger WHERE employee_id = ?").bind(employee.id).first(),
+    db.prepare("SELECT accrual_days, qualifying_working_days, qualifying_hours, eligibility_status, calculation_notes FROM leave_accrual_cycles WHERE employee_id = ? AND cycle_month = ?").bind(employee.id, month).first()
   ]);
 
   const attendance = new Map((attendanceResult.results || []).map(x => [x.attendance_date, x]));
