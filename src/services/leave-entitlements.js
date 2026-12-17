@@ -46,9 +46,6 @@ export async function getMyLeavePreview(db, employeeId, startDate, endDate) {
   return json(result);
 }
 
-function json(data, status = 200) {
-  return new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
-}
 function monthStart(month) { return month + "-01"; }
 function monthEnd(month) {
   const [y,m] = month.split("-").map(Number);
