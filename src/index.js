@@ -500,7 +500,7 @@ export default {
     if (url.pathname === "/api/leave/requests" && request.method === "POST") {
       const employee = await getCurrentEmployee(request, env);
       if (!employee) return json({ error: "Unauthorized" }, 401);
-      return await createLeaveRequest(request, env.DB, employee.id);
+      return await createLeaveRequest(request, env.DB, employee.id, employee.role || employee.system_role);
     }
 
     if (url.pathname.startsWith("/api/leave/requests/") &&
