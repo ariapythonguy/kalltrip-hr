@@ -1,4 +1,4 @@
-import { calculateLeavePreview } from "./leave-entitlements.js";
+import { calculateLeavePreview, countRequestedWorkingDays } from "./leave-entitlements.js";
 
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -108,20 +108,45 @@ export async function reviewLeaveRequest(request, db, adminId, requestId) {
   const body = await readBody(request);
   const decision = body?.decision;
   const notes = String(body?.adminNotes || "").trim();
-  if (!["approved", "rejected"].includes(decision)) {
-    return json({ error: "Decision must be approved or rejected." }, 400);
-  }
+  if (!["approved", "rejected"].includes(decision)) return json({ error: "Decision must be approved or rejected." }, 400);
   if (notes.length > 1000) return json({ error: "Admin notes must be 1,000 characters or fewer." }, 400);
 
-  const result = await db.prepare(`
-    UPDATE leave_requests
-    SET status = ?, reviewed_by = ?, reviewed_at = CURRENT_TIMESTAMP,
-        admin_notes = ?, updated_at = CURRENT_TIMESTAMP
-    WHERE id = ? AND status = 'pending'
-  `).bind(decision, adminId, notes || null, requestId).run();
+  const leave = await db.prepare(`
+    SELECT id, employee_id, start_date, end_date, leave_type, status
+    FROM leave_requests WHERE id = ?
+  `).bind(requestId).first();
+  if (!leave) return json({ error: "Leave request not found." }, 404);
+  if (leave.status !== "pending") return json({ error: "Request has already been reviewed or cancelled." }, 409);
 
-  if (!result.meta?.changes) {
-    return json({ error: "Request not found or it has already been reviewed or cancelled." }, 409);
+  let requestedDays = 0;
+  if (decision === "approved" && leave.leave_type === "paid") {
+    requestedDays = await countRequestedWorkingDays(db, leave.employee_id, leave.start_date, leave.end_date);
+    const balance = await db.prepare(`
+      SELECT COALESCE(SUM(quantity_days),0) AS balance FROM leave_balance_ledger WHERE employee_id = ?
+    `).bind(leave.employee_id).first();
+    if (Number(balance?.balance || 0) < requestedDays) {
+      return json({ error: "Insufficient paid leave balance. Change this request to unpaid leave or adjust the balance before approval." }, 409);
+    }
   }
-  return json({ ok: true, message: "Leave request " + decision + "." });
+
+  const statements = [
+    db.prepare(`
+      UPDATE leave_requests
+      SET status = ?, reviewed_by = ?, reviewed_at = CURRENT_TIMESTAMP,
+          admin_notes = ?, updated_at = CURRENT_TIMESTAMP
+      WHERE id = ? AND status = 'pending'
+    `).bind(decision, adminId, notes || null, requestId)
+  ];
+  if (decision === "approved" && leave.leave_type === "paid" && requestedDays > 0) {
+    statements.push(db.prepare(`
+      INSERT OR IGNORE INTO leave_balance_ledger
+        (id, employee_id, transaction_date, leave_year, transaction_type, quantity_days, source_type, source_id, description, created_by)
+      SELECT ?, ?, ?, ?, 'leave_used', ?, 'leave_request', ?, ?, ?
+      WHERE EXISTS (SELECT 1 FROM leave_requests WHERE id = ? AND status = 'approved')
+    `).bind(crypto.randomUUID(), leave.employee_id, leave.start_date, Number(leave.start_date.slice(0,4)), -requestedDays, requestId, "Approved paid leave ("+requestedDays+" day(s))", adminId, requestId));
+  }
+  await db.batch(statements);
+  const final = await db.prepare("SELECT status FROM leave_requests WHERE id = ?").bind(requestId).first();
+  if (final?.status !== decision) return json({ error: "Request was reviewed by another administrator. Refresh and check its status." }, 409);
+  return json({ ok: true, message: "Request " + decision + (requestedDays ? "; "+requestedDays+" paid leave day(s) deducted." : ".") });
 }
