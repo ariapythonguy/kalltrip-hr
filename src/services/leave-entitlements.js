@@ -124,6 +124,16 @@ export async function postMonthlyAccruals(db, month, adminId) {
   const employees=await db.prepare("SELECT id,full_name,employee_code FROM employees WHERE employment_status='active' ORDER BY full_name").all();
   const output=[];
   for (const employee of employees.results||[]) {
+    const alreadyPosted = await db.prepare(`
+      SELECT id FROM leave_balance_ledger
+      WHERE employee_id = ? AND transaction_type = 'accrual'
+        AND source_type = 'accrual_cycle' AND source_id = ?
+      LIMIT 1
+    `).bind(employee.id,month).first();
+    if (alreadyPosted) {
+      output.push({ employeeId:employee.id, employeeName:employee.full_name, employeeCode:employee.employee_code, month, posted:true, accrualDays:1, eligibilityStatus:"already_posted", calculationNotes:"This monthly accrual was already posted and is locked against duplicate or automatic recalculation." });
+      continue;
+    }
     const c=await calculateCycle(db,employee,month,config);
     const cycleId=crypto.randomUUID();
     const sourceId=month;
