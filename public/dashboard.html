@@ -37,6 +37,20 @@
       </div>
       <div id="notice" class="notice" role="status"></div>
 
+      <section class="portal-section" id="statistics-section">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+          <h2 style="margin:0">Monthly attendance summary</h2>
+          <input id="stats-month" type="month" aria-label="Select month" style="padding:9px;border:1px solid #ccd8d1;border-radius:8px;font:inherit">
+        </div>
+        <p class="muted">Attendance is based on Jibble records. Public holidays are non-working days and receive no automatic hours or leave credit. Designated working Saturdays count as working days.</p>
+        <div id="my-statistics" style="margin-top:14px">Loading monthly summary…</div>
+        <div id="admin-statistics" class="hidden" style="margin-top:18px">
+          <h3>All employees</h3>
+          <div id="admin-statistics-table">Loading employee summaries…</div>
+          <div id="employee-detail" style="margin-top:16px"></div>
+        </div>
+      </section>
+
       <section class="portal-section">
         <h2>Apply for leave</h2>
         <form id="leave-form">
@@ -97,6 +111,49 @@
       }
       return '<article class="request"><div class="request-head"><strong>'+safe(dates)+'</strong><span class="status">'+safe(item.status)+'</span></div>'+person+'<p class="muted">'+safe(item.leave_type)+' leave · Submitted '+safe(item.created_at || "")+'</p>'+reason+notes+actions+'</article>';
     }
+    function statCards(s) {
+      const items = [
+        ["Scheduled days", s.scheduledDays],
+        ["Present days", s.presentDays],
+        ["Incomplete punches", s.incompleteDays],
+        ["Open punches", s.openDays],
+        ["Paid leave taken", s.paidLeaveDays],
+        ["Unpaid leave", s.unpaidLeaveDays],
+        ["Actual Jibble hours", s.actualWorkedHours],
+        ["Paid leave hours", s.approvedPaidLeaveHours],
+        ["Pending requests", s.pendingLeaveRequests]
+      ];
+      return '<div class="form-grid">'+items.map(([label,value]) =>
+        '<div class="request"><div class="muted">'+safe(label)+'</div><strong style="font-size:22px">'+safe(value)+'</strong></div>'
+      ).join('')+'</div><p class="muted">Opening leave balance: 0 days. Leave accrual and available balance are not yet calculated; they will be enabled after historical eligibility checks are validated.</p>';
+    }
+    function selectedMonth() {
+      return $("stats-month").value || new Date().toISOString().slice(0,7);
+    }
+    async function loadStatistics() {
+      const month = selectedMonth();
+      if ($("admin-section").classList.contains("hidden")) {
+        const data = await api("/api/statistics/me?month="+encodeURIComponent(month));
+        $("my-statistics").innerHTML = statCards(data.statistics);
+      } else {
+        const data = await api("/api/admin/statistics/month?month="+encodeURIComponent(month));
+        $("my-statistics").innerHTML = '<p class="muted">Administrator view: employee-wise monthly summary below.</p>';
+        $("admin-statistics").classList.remove("hidden");
+        $("admin-statistics-table").innerHTML = '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;text-align:left"><thead><tr><th>Employee</th><th>Department</th><th>Present</th><th>Incomplete</th><th>Hours</th><th>Paid leave</th><th>Pending</th><th></th></tr></thead><tbody>'+
+          data.statistics.map(s=>'<tr><td>'+safe(s.employee.name)+'<div class="muted">'+safe(s.employee.employeeCode)+'</div></td><td>'+safe(s.employee.department||"—")+'</td><td>'+safe(s.presentDays)+'</td><td>'+safe(s.incompleteDays)+'</td><td>'+safe(s.actualWorkedHours)+'</td><td>'+safe(s.paidLeaveDays)+'</td><td>'+safe(s.pendingLeaveRequests)+'</td><td><button class="small-button" data-employee-detail="'+safe(s.employee.id)+'" type="button">View</button></td></tr>').join('')+
+          '</tbody></table></div>';
+      }
+    }
+    async function loadEmployeeDetail(employeeId) {
+      const month = selectedMonth();
+      const data = await api("/api/admin/statistics/employee/"+encodeURIComponent(employeeId)+"?month="+encodeURIComponent(month));
+      const s = data.statistics;
+      $("employee-detail").innerHTML = '<h3>'+safe(s.employee.name)+' – '+safe(month)+'</h3>'+statCards(s)+
+        '<h3>Daily history</h3><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;text-align:left"><thead><tr><th>Date</th><th>Day type</th><th>Attendance</th><th>In</th><th>Out</th><th>Hours</th><th>Leave</th></tr></thead><tbody>'+
+        (s.days||[]).map(d=>'<tr><td>'+safe(d.date)+'</td><td>'+safe(d.calendarException|| (d.scheduled?"Working day":"Weekly off"))+'</td><td>'+safe(d.attendanceStatus||"—")+'</td><td>'+safe(d.firstIn||"—")+'</td><td>'+safe(d.lastOut||"—")+'</td><td>'+safe(d.workedHours)+'</td><td>'+(d.paidLeave?"Paid":d.unpaidLeave?"Unpaid":"—")+'</td></tr>').join('')+
+        '</tbody></table></div>';
+    }
+
     async function loadMine() {
       const data = await api("/api/leave/requests");
       $("my-requests").innerHTML = data.requests.length ? data.requests.map(x=>requestCard(x)).join("") : "You have not submitted any leave requests.";
@@ -112,6 +169,8 @@
     api("/api/auth/me").then(async data => {
       $("welcome").textContent = "Welcome, " + data.employee.name + ".";
       if (data.employee.role === "admin") $("admin-section").classList.remove("hidden");
+      $("stats-month").value = new Date().toISOString().slice(0,7);
+      await loadStatistics();
       await refresh();
     }).catch(() => location.replace("/"));
 
@@ -131,7 +190,16 @@
       finally { button.disabled = false; }
     });
 
+    $("stats-month").addEventListener("change", async () => {
+      try { await loadStatistics(); } catch(error) { notice(error.message); }
+    });
     document.addEventListener("click", async event => {
+      const detail = event.target.closest("[data-employee-detail]");
+      if (detail) {
+        try { await loadEmployeeDetail(detail.dataset.employeeDetail); }
+        catch(error) { notice(error.message); }
+        return;
+      }
       const cancel = event.target.closest("[data-cancel]");
       const review = event.target.closest("[data-review]");
       try {
