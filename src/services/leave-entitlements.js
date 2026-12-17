@@ -54,13 +54,18 @@ export async function calculateLeavePreview(db, employeeId, startDate, endDate) 
       daysBetween(startDate, endDate) > 30) {
     return { error: "Select a valid leave date range.", status: 400 };
   }
-  const balance = await getBalance(db, employeeId);
+  const [balance, employee] = await Promise.all([
+    getBalance(db, employeeId),
+    db.prepare("SELECT system_role FROM employees WHERE id = ?").bind(employeeId).first()
+  ]);
   const requestedDays = await countRequestedWorkingDays(db, employeeId, startDate, endDate);
+  const isAdmin = employee?.system_role === "admin";
   const leaveType = balance >= requestedDays && requestedDays > 0 ? "paid" : "unpaid";
   return {
     balanceDays: balance,
     requestedWorkingDays: requestedDays,
     leaveType,
+    isAdmin,
     lwpDays: leaveType === "unpaid" ? requestedDays : 0,
     warning: leaveType === "unpaid"
       ? (balance <= 0
