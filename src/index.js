@@ -27,6 +27,12 @@ import {
   reviewLeaveRequest
 } from "./services/leave.js";
 
+import {
+  getMyMonthlyStatistics,
+  getAdminMonthlyStatistics,
+  getAdminEmployeeStatistics
+} from "./services/statistics.js";
+
 
 
 function json(data, status = 200) {
@@ -495,6 +501,32 @@ export default {
       if (!employee) return json({ error: "Unauthorized" }, 401);
       const requestId = url.pathname.split("/")[4];
       return await cancelLeaveRequest(env.DB, employee.id, requestId);
+    }
+
+    // Employee self-service monthly attendance and leave statistics.
+    if (url.pathname === "/api/statistics/me" && request.method === "GET") {
+      const employee = await getCurrentEmployee(request, env);
+      if (!employee) return json({ error: "Unauthorized" }, 401);
+      const month = url.searchParams.get("month") || getIndiaDate().slice(0, 7);
+      return await getMyMonthlyStatistics(env.DB, employee.id, month);
+    }
+
+    // Admin-only employee statistics and detailed history.
+    if (url.pathname.startsWith("/api/admin/statistics/")) {
+      const employee = await getCurrentEmployee(request, env);
+      if (!employee || employee.role !== "admin") {
+        return json({ error: "Admin access required." }, 403);
+      }
+
+      const month = url.searchParams.get("month") || getIndiaDate().slice(0, 7);
+      if (url.pathname === "/api/admin/statistics/month" && request.method === "GET") {
+        return await getAdminMonthlyStatistics(env.DB, month);
+      }
+
+      const detailMatch = url.pathname.match(/^\/api\/admin\/statistics\/employee\/([^/]+)$/);
+      if (detailMatch && request.method === "GET") {
+        return await getAdminEmployeeStatistics(env.DB, detailMatch[1], month);
+      }
     }
 
     // Admin-only leave review APIs.
