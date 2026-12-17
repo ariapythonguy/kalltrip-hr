@@ -57,7 +57,7 @@ export async function calculateLeavePreview(db, employeeId, startDate, endDate) 
   const balance = await getBalance(db, employeeId);
   const requestedDays = await countRequestedWorkingDays(db, employeeId, startDate, endDate);
   const leaveType = balance >= requestedDays && requestedDays > 0 ? "paid" : "unpaid";
-  return json({
+  return {
     balanceDays: balance,
     requestedWorkingDays: requestedDays,
     leaveType,
@@ -67,5 +67,11 @@ export async function calculateLeavePreview(db, employeeId, startDate, endDate) 
           ? "LWP – Leave Without Pay: you have no accrued paid leave balance."
           : "LWP – Leave Without Pay: your requested working days exceed your available paid leave balance.")
       : "Your available paid leave balance covers this request."
-  });
+  };
+}
+
+export async function getMyLeavePreview(db, employeeId, startDate, endDate) {
+  const result = await calculateLeavePreview(db, employeeId, startDate, endDate);
+  if (result.error) return json({ error: result.error }, result.status);
+  return json(result);
 }
