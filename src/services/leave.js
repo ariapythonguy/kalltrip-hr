@@ -1,3 +1,5 @@
+import { calculateLeavePreview } from "./leave-entitlements.js";
+
 import { calculateLeavePreview } from "./leave-entitlements.js";\n\nfunction json(data, status = 200) {
   return new Response(JSON.stringify(data), {
     status,
@@ -35,7 +37,7 @@ export async function createLeaveRequest(request, db, employeeId) {
   const startDate = body?.startDate;
   const endDate = body?.endDate;
   const reason = String(body?.reason || "").trim();
-  const leaveType = body?.leaveType === "unpaid" ? "unpaid" : "paid";\n  const preview = await calculateLeavePreview(db, employeeId, startDate, endDate);\n  if (preview.error) return json({ error: preview.error }, preview.status);\n  if (leaveType !== preview.leaveType) {\n    return json({ error: preview.warning + " Please refresh the form and submit the suggested leave category." }, 409);\n  }
+  const preview = await calculateLeavePreview(db, employeeId, startDate, endDate);\n  if (preview.error) return json({ error: preview.error }, preview.status);\n  const leaveType = preview.leaveType;
 
   if (!validDate(startDate) || !validDate(endDate) || endDate < startDate) {
     return json({ error: "Please enter a valid leave date range." }, 400);
