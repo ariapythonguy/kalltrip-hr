@@ -32,7 +32,7 @@
     .field{display:grid;gap:6px;margin:12px 0}
     .field label{font-weight:650;font-size:13px}
     .field input,.field select,.field textarea{width:100%;box-sizing:border-box;padding:11px 12px;border:1px solid #ccd8d1;border-radius:8px;font:inherit;font-size:14px}
-    .field textarea{min-height:76px;resize:vertical}
+    .field textarea{min-height:76px;resize:vertical}\n    .lwp-warning{display:none;margin:10px 0 14px;padding:12px 14px;border:1px solid #f0b5b5;border-left:4px solid #c62828;border-radius:8px;background:#fff1f1;color:#a31515;font-size:13px;font-weight:700}.lwp-warning.visible{display:block}.leave-balance-hint{margin:6px 0;color:var(--muted);font-size:12px}
     .form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
     .request{border:1px solid var(--line);border-radius:11px;padding:14px;margin:10px 0;background:#fff}
     .request-head{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
@@ -212,6 +212,54 @@
         '</tbody></table>';
     }
 
+    let leavePreview = null;
+    let previewTimer = null;
+    async function updateLeavePreview() {
+      const startDate = $("start-date").value;
+      const endDate = $("end-date").value;
+      const warning = $("leave-preview");
+      const hint = $("leave-balance-hint");
+      if (!startDate || !endDate) {
+        leavePreview = null;
+        warning.classList.remove("visible");
+        warning.textContent = "";
+        hint.textContent = "Select dates to check your available leave balance.";
+        return;
+      }
+      if (endDate < startDate) {
+        leavePreview = null;
+        warning.classList.add("visible");
+        warning.textContent = "Please check the date range.";
+        hint.textContent = "";
+        return;
+      }
+      hint.textContent = "Checking your leave balance…";
+      try {
+        const query = new URLSearchParams({startDate, endDate});
+        leavePreview = await api("/api/leave/preview?" + query.toString());
+        $("leave-type").value = leavePreview.leaveType;
+        if (leavePreview.leaveType === "unpaid") {
+          warning.textContent = leavePreview.warning + " Requested working days: " + leavePreview.requestedWorkingDays + ". Available paid leave: " + leavePreview.balanceDays + " day(s).";
+          warning.classList.add("visible");
+        } else {
+          warning.classList.remove("visible");
+          warning.textContent = "";
+        }
+        hint.textContent = "Available paid leave: " + leavePreview.balanceDays + " day(s). This request covers " + leavePreview.requestedWorkingDays + " working day(s).";
+      } catch (error) {
+        leavePreview = null;
+        hint.textContent = "Unable to verify your leave balance. Please try again before submitting.";
+        warning.textContent = error.message;
+        warning.classList.add("visible");
+      }
+    }
+    function scheduleLeavePreview() {
+      clearTimeout(previewTimer);
+      previewTimer = setTimeout(updateLeavePreview, 250);
+    }
+    $("start-date").addEventListener("change", scheduleLeavePreview);
+    $("end-date").addEventListener("change", scheduleLeavePreview);
+
     async function loadMine() {
       const data = await api("/api/leave/requests");
       $("my-requests").innerHTML = data.requests.length ? data.requests.map(x=>requestCard(x)).join("") : "You have not submitted any leave requests.";
@@ -263,7 +311,7 @@
       try {
         const result = await api("/api/leave/requests", {method:"POST",body:JSON.stringify({
           startDate:$("start-date").value,endDate:$("end-date").value,
-          leaveType:$("leave-type").value,reason:$("reason").value
+          leaveType:leavePreview.leaveType,reason:$("reason").value
         })});
         notice(result.message, true);
         $("leave-form").reset();
