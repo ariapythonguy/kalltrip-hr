@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>IndiaTRIPZ | Team Portal</title>
+  <title>Kall Trip Pvt Ltd | Employee Portal</title>
   <link rel="stylesheet" href="/styles.css">
   <style>
     :root{--brand:#176b4d;--brand-dark:#10583e;--ink:#19352b;--muted:#687970;--line:#e1ebe4;--soft:#f3f8f5}
@@ -47,12 +47,12 @@
     #admin-statistics-table th,#admin-statistics-table td,#employee-detail th,#employee-detail td{padding:10px 9px;border-bottom:1px solid #e8eee9;white-space:nowrap}
     #admin-statistics-table th,#employee-detail th{font-size:11px;color:#63746a;font-weight:750;background:#f7faf8}
     #admin-statistics-table tbody tr:hover,#employee-detail tbody tr:hover{background:#f8fbf9}
-    #admin-statistics-table .small-button{font-size:11px;padding:6px 10px}
+    #admin-statistics-table .small-button{font-size:11px;padding:6px 10px}.employee-cell{display:flex;align-items:center;gap:9px}.employee-cell .view-button{flex:0 0 auto}.employee-cell strong{font-size:12px}
     #employee-detail{font-size:12px}
     #employee-detail .request{padding:9px;margin:6px 0}
     #employee-detail .request strong{font-size:16px!important}
     #leave-form>button{width:auto;min-width:190px}
-    footer{margin-top:18px;color:#87948c;font-size:11px}
+    .company-footer{width:min(1180px,100%);display:flex;justify-content:space-between;align-items:center;gap:18px;margin-top:18px;padding:20px 24px;border:1px solid #e2ebe5;border-radius:14px;background:#fff;color:#687970;font-size:12px}.company-footer strong{color:#19352b;font-size:14px}.company-footer p{margin:5px 0 0}.footer-links{display:flex;gap:18px;align-items:center;flex-wrap:wrap}.footer-links a{color:#176b4d;font-weight:700;text-decoration:none}
     @media(max-width:700px){
       .page-shell{padding:12px 10px}
       .portal-card{padding:20px 17px;border-radius:13px}
@@ -77,10 +77,10 @@
     <section class="login-card portal-card">
       <header class="portal-header">
         <div class="brand-lockup">
-          <div class="brand-mark" aria-hidden="true">ITZ</div>
+          <div class="brand-mark" aria-hidden="true">KT</div>
           <div>
-            <p class="brand-name">IndiaTRIPZ</p>
-            <p class="brand-tagline">Travel With Trust · Team Portal</p>
+            <p class="brand-name">Kall Trip Pvt Ltd</p>
+            <p class="brand-tagline">People · Operations · Travel</p>
           </div>
         </div>
         <button id="logout-button" type="button" class="small-button logout-button">Sign out</button>
@@ -131,7 +131,7 @@
         <div id="admin-requests" class="muted">Loading requests…</div>
       </section>
     </section>
-    <footer>© <span id="year"></span> Kall Trip Private Limited · IndiaTRIPZ</footer>
+    <footer><strong>Kall Trip Pvt Ltd</strong><p>Travel, technology and hospitality businesses</p><div class="footer-links"><a href="https://www.indiatripz.com/contact-us/" target="_blank" rel="noopener">Contact us</a><span>© <span id="year"></span> Kall Trip Pvt Ltd</span></div></footer>
   </main>
   <script>
     const $ = id => document.getElementById(id);
@@ -197,8 +197,8 @@
         const data = await api("/api/admin/statistics/month?month="+encodeURIComponent(month));
         $("my-statistics").innerHTML = '<p class="muted">Administrator view: employee-wise monthly summary below.</p>';
         $("admin-statistics").classList.remove("hidden");
-        $("admin-statistics-table").innerHTML = '<table><thead><tr><th>Employee</th><th>Department</th><th>Present</th><th>Incomplete</th><th>Hours</th><th>Paid leave</th><th>Pending</th><th></th></tr></thead><tbody>'+
-          data.statistics.map(s=>'<tr><td>'+safe(s.employee.name)+'<div class="muted">'+safe(s.employee.employeeCode)+'</div></td><td>'+safe(s.employee.department||"—")+'</td><td>'+safe(s.presentDays)+'</td><td>'+safe(s.incompleteDays)+'</td><td>'+safe(s.actualWorkedHours)+'</td><td>'+safe(s.paidLeaveDays)+'</td><td>'+safe(s.pendingLeaveRequests)+'</td><td><button class="small-button" data-employee-detail="'+safe(s.employee.id)+'" type="button">View</button></td></tr>').join('')+
+        $("admin-statistics-table").innerHTML = '<table><thead><tr><th>Employee</th><th>Department</th><th>Present</th><th>Incomplete</th><th>Hours</th><th>Paid leave</th><th>Pending</th></tr></thead><tbody>'+
+          data.statistics.map(s=>'<tr><td><div class="employee-cell"><button class="small-button view-button" data-employee-detail="'+safe(s.employee.id)+'" type="button">View</button><div><strong>'+safe(s.employee.name)+'</strong><div class="muted">'+safe(s.employee.employeeCode)+'</div></div></div></td><td>'+safe(s.employee.department||"—")+'</td><td>'+safe(s.presentDays)+'</td><td>'+safe(s.incompleteDays)+'</td><td>'+safe(s.actualWorkedHours)+'</td><td>'+safe(s.paidLeaveDays)+'</td><td>'+safe(s.pendingLeaveRequests)+'</td><td><button class="small-button" data-employee-detail="'+safe(s.employee.id)+'" type="button">View</button></td></tr>').join('')+
           '</tbody></table>';
       }
     }
