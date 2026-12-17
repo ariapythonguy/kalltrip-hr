@@ -247,7 +247,7 @@
           warning.classList.remove("visible");
           warning.textContent = "";
         }
-        hint.textContent = "Available paid leave: " + leavePreview.balanceDays + " day(s). This request covers " + leavePreview.requestedWorkingDays + " working day(s).";
+        hint.textContent = "This request covers " + leavePreview.requestedWorkingDays + " working day(s).";
       } catch (error) {
         leavePreview = null;
         hint.textContent = "Unable to verify your leave balance. Please try again before submitting.";
