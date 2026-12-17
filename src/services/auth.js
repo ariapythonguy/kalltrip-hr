@@ -137,7 +137,11 @@ export async function requestLoginOtp(request, env) {
   try {
     await sendLoginOtpEmail(env, email, otp);
   } catch (error) {
-    console.error("OTP email delivery failed:", error?.message || "Unknown error");
+    console.error("OTP email delivery failed:", {
+      code: error?.code || null,
+      name: error?.name || null,
+      message: error?.message || String(error)
+    });
     await env.DB.prepare(`
       UPDATE employee_auth_otps
       SET consumed_at = ?
