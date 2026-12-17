@@ -290,7 +290,7 @@
         session = await api("/api/auth/me");
       } catch (error) {
         if (error.status === 401) {
-          location.replace("/");
+          location.replace("https://hrms.kalltrip.com");
           return;
         }
         $("welcome").textContent = "Your session could not be checked. Please refresh the page.";
@@ -367,7 +367,7 @@
 
     $("logout-button").addEventListener("click", async () => {
       await fetch("/api/auth/logout",{method:"POST",credentials:"same-origin"});
-      location.replace("/");
+      location.replace("https://hrms.kalltrip.com");
     });
   </script>
 </body>
