@@ -12,6 +12,13 @@ import {
   calculateAttendance
 } from "./services/attendance.js";
 
+import {
+  requestLoginOtp,
+  verifyLoginOtp,
+  getCurrentEmployee,
+  logoutEmployee
+} from "./services/auth.js";
+
 
 
 function json(data, status = 200) {
