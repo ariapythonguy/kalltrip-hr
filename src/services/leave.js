@@ -91,6 +91,27 @@ export async function cancelLeaveRequest(db, employeeId, requestId) {
   return json({ ok: true, message: "Leave request cancelled." });
 }
 
+
+export async function listCompanyLeaveCalendar(db, month) {
+  if (typeof month !== "string" || !/^\\d{4}-\\d{2}$/.test(month)) {
+    return json({ error: "Select a valid calendar month." }, 400);
+  }
+  const [year, monthNumber] = month.split("-").map(Number);
+  const start = month + "-01";
+  const end = new Date(Date.UTC(year, monthNumber, 0)).toISOString().slice(0, 10);
+  const result = await db.prepare(`
+    SELECT lr.id, lr.start_date, lr.end_date, lr.leave_type,
+           e.full_name, e.employee_code, e.department
+    FROM leave_requests lr
+    JOIN employees e ON e.id = lr.employee_id
+    WHERE lr.status = 'approved'
+      AND lr.start_date <= ? AND lr.end_date >= ?
+    ORDER BY lr.start_date, e.full_name
+    LIMIT 500
+  `).bind(end, start).all();
+  return json({ month, entries: result.results || [] });
+}
+
 export async function listAllLeaveRequests(db) {
   const result = await db.prepare(`
     SELECT lr.id, lr.employee_id, e.full_name, e.employee_code, e.department,
