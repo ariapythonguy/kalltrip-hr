@@ -87,7 +87,11 @@
       const response = await fetch(path, { credentials:"same-origin", ...options,
         headers: { "content-type":"application/json", ...(options.headers || {}) } });
       const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data.error || "Unable to complete the request.");
+      if (!response.ok) {
+        const error = new Error(data.error || "Unable to complete the request.");
+        error.status = response.status;
+        throw error;
+      }
       return data;
     }
     function notice(message, success=false) {
@@ -166,13 +170,37 @@
       await loadMine();
       if (!$("admin-section").classList.contains("hidden")) await loadAdmin();
     }
-    api("/api/auth/me").then(async data => {
-      $("welcome").textContent = "Welcome, " + data.employee.name + ".";
-      if (data.employee.role === "admin") $("admin-section").classList.remove("hidden");
+    async function initialiseDashboard() {
+      let session;
+      try {
+        session = await api("/api/auth/me");
+      } catch (error) {
+        if (error.status === 401) {
+          location.replace("/");
+          return;
+        }
+        $("welcome").textContent = "Your session could not be checked. Please refresh the page.";
+        notice(error.message);
+        return;
+      }
+
+      $("welcome").textContent = "Welcome, " + session.employee.name + ".";
+      if (session.employee.role === "admin") $("admin-section").classList.remove("hidden");
       $("stats-month").value = new Date().toISOString().slice(0,7);
-      await loadStatistics();
-      await refresh();
-    }).catch(() => location.replace("/"));
+
+      try {
+        await loadStatistics();
+      } catch (error) {
+        $("my-statistics").textContent = "Could not load attendance summary: " + error.message;
+      }
+
+      try {
+        await refresh();
+      } catch (error) {
+        notice("Could not load leave requests: " + error.message);
+      }
+    }
+    initialiseDashboard();
 
     $("leave-form").addEventListener("submit", async event => {
       event.preventDefault();
