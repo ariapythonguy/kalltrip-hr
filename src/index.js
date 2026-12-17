@@ -508,7 +508,7 @@ export default {
         return await listAllLeaveRequests(env.DB);
       }
 
-      const match = url.pathname.match(/^\\/api\\/admin\\/leave\\/requests\\/([^/]+)\\/review$/);
+      const match = url.pathname.match(/^\/api\/admin\/leave\/requests\/([^/]+)\/review$/);
       if (match && request.method === "POST") {
         return await reviewLeaveRequest(request, env.DB, employee.id, match[1]);
       }
