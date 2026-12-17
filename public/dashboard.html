@@ -32,7 +32,8 @@
     .field{display:grid;gap:6px;margin:12px 0}
     .field label{font-weight:650;font-size:13px}
     .field input,.field select,.field textarea{width:100%;box-sizing:border-box;padding:11px 12px;border:1px solid #ccd8d1;border-radius:8px;font:inherit;font-size:14px}
-    .field textarea{min-height:76px;resize:vertical}\n    .lwp-warning{display:none;margin:10px 0 14px;padding:12px 14px;border:1px solid #f0b5b5;border-left:4px solid #c62828;border-radius:8px;background:#fff1f1;color:#a31515;font-size:13px;font-weight:700}.lwp-warning.visible{display:block}.leave-balance-hint{margin:6px 0;color:var(--muted);font-size:12px}
+    .field textarea{min-height:76px;resize:vertical}
+    .lwp-warning{display:none;margin:10px 0 14px;padding:12px 14px;border:1px solid #f0b5b5;border-left:4px solid #c62828;border-radius:8px;background:#fff1f1;color:#a31515;font-size:13px;font-weight:700}.lwp-warning.visible{display:block}.leave-balance-hint{margin:6px 0;color:var(--muted);font-size:12px}.leave-balance-hint.lwp-detail{color:#a31515;font-weight:700}
     .form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
     .request{border:1px solid var(--line);border-radius:11px;padding:14px;margin:10px 0;background:#fff}
     .request-head{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
@@ -241,9 +242,11 @@
         leavePreview = await api("/api/leave/preview?" + query.toString());
         $("leave-type").value = leavePreview.leaveType;
         if (leavePreview.leaveType === "unpaid") {
+          hint.classList.add("lwp-detail");
           warning.textContent = leavePreview.warning + " Requested working days: " + leavePreview.requestedWorkingDays + ". Available paid leave: " + leavePreview.balanceDays + " day(s).";
           warning.classList.add("visible");
         } else {
+          hint.classList.remove("lwp-detail");
           warning.classList.remove("visible");
           warning.textContent = "";
         }
