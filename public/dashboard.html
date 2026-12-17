@@ -224,6 +224,7 @@
       const hint = $("leave-balance-hint");
       if (!startDate || !endDate) {
         leavePreview = null;
+        $("leave-type").disabled = false;
         warning.classList.remove("visible");
         warning.textContent = "";
         hint.textContent = "Select dates to check your available leave balance.";
@@ -240,8 +241,14 @@
       try {
         const query = new URLSearchParams({startDate, endDate});
         leavePreview = await api("/api/leave/preview?" + query.toString());
-        $("leave-type").value = leavePreview.leaveType;
-        if (leavePreview.leaveType === "unpaid") {
+        const leaveType = $("leave-type");
+        if (leavePreview.isAdmin) {
+          leaveType.disabled = false;
+        } else {
+          leaveType.value = leavePreview.leaveType;
+          leaveType.disabled = true;
+        }
+        if (leavePreview.leaveType === "unpaid" && !leavePreview.isAdmin) {
           hint.classList.add("lwp-detail");
           warning.textContent = leavePreview.warning + " Requested working days: " + leavePreview.requestedWorkingDays + ". Available paid leave: " + leavePreview.balanceDays + " day(s).";
           warning.classList.add("visible");
