@@ -112,6 +112,8 @@
             <div class="field"><label for="start-date">From</label><input id="start-date" type="date" required></div>
             <div class="field"><label for="end-date">To</label><input id="end-date" type="date" required></div>
           </div>
+          <div id="leave-preview" class="lwp-warning" role="alert" aria-live="polite"></div>
+          <p id="leave-balance-hint" class="leave-balance-hint">Select dates to check your available leave balance.</p>
           <div class="field">
             <label for="leave-type">Leave category</label>
             <select id="leave-type"><option value="paid">Paid leave</option><option value="unpaid">Unpaid leave</option></select>
@@ -309,12 +311,17 @@
       const button = $("submit-leave");
       button.disabled = true;
       try {
+        await updateLeavePreview();
+        if (!leavePreview) throw new Error("Please select valid dates and verify your leave balance.");
         const result = await api("/api/leave/requests", {method:"POST",body:JSON.stringify({
           startDate:$("start-date").value,endDate:$("end-date").value,
           leaveType:leavePreview.leaveType,reason:$("reason").value
         })});
         notice(result.message, true);
         $("leave-form").reset();
+        leavePreview = null;
+        $("leave-preview").classList.remove("visible");
+        $("leave-balance-hint").textContent = "Select dates to check your available leave balance.";
         await refresh();
       } catch(error) { notice(error.message); }
       finally { button.disabled = false; }
