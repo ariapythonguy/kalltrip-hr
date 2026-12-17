@@ -3,32 +3,155 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Kall Trip HR | Dashboard</title>
+  <title>Kall Trip HR | Employee Portal</title>
   <link rel="stylesheet" href="/styles.css">
+  <style>
+    .portal-card{width:min(920px,100%);text-align:left}
+    .portal-section{margin-top:26px;padding-top:22px;border-top:1px solid #e2eae5}
+    .portal-section h2{font-size:19px;margin:0 0 14px}
+    .field{display:grid;gap:6px;margin:12px 0}
+    .field label{font-weight:600;font-size:14px}
+    .field input,.field select,.field textarea{width:100%;box-sizing:border-box;padding:11px;border:1px solid #ccd8d1;border-radius:8px;font:inherit}
+    .field textarea{min-height:76px;resize:vertical}
+    .form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+    .request{border:1px solid #e0e8e3;border-radius:10px;padding:14px;margin:10px 0;background:#fff}
+    .request-head{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+    .status{font-size:12px;font-weight:700;text-transform:uppercase;color:#326b50}
+    .muted{color:#65746c;font-size:13px}
+    .small-button{padding:8px 12px;margin-top:10px}
+    .notice{margin:12px 0}
+    @media(max-width:600px){.form-grid{grid-template-columns:1fr}.portal-card{padding:22px}}
+  </style>
 </head>
 <body>
   <main class="page-shell">
-    <section class="login-card">
-      <div class="brand-mark" aria-hidden="true">KT</div>
-      <p class="eyebrow">KALL TRIP PRIVATE LIMITED</p>
-      <h1>Employee Dashboard</h1>
-      <p id="welcome" class="intro">Checking your login…</p>
-      <div id="dashboard-notice" class="notice" role="status"></div>
-      <button id="logout-button" type="button">Sign out</button>
+    <section class="login-card portal-card">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+        <div>
+          <div class="brand-mark" aria-hidden="true">KT</div>
+          <p class="eyebrow">KALL TRIP PRIVATE LIMITED</p>
+          <h1>Employee Portal</h1>
+          <p id="welcome" class="intro">Checking your login…</p>
+        </div>
+        <button id="logout-button" type="button" class="small-button">Sign out</button>
+      </div>
+      <div id="notice" class="notice" role="status"></div>
+
+      <section class="portal-section">
+        <h2>Apply for leave</h2>
+        <form id="leave-form">
+          <div class="form-grid">
+            <div class="field"><label for="start-date">From</label><input id="start-date" type="date" required></div>
+            <div class="field"><label for="end-date">To</label><input id="end-date" type="date" required></div>
+          </div>
+          <div class="field">
+            <label for="leave-type">Leave category</label>
+            <select id="leave-type"><option value="paid">Paid leave</option><option value="unpaid">Unpaid leave</option></select>
+          </div>
+          <div class="field"><label for="reason">Reason</label><textarea id="reason" maxlength="1000" placeholder="Enter a brief reason (optional)"></textarea></div>
+          <button id="submit-leave" type="submit">Submit leave request</button>
+        </form>
+      </section>
+
+      <section class="portal-section">
+        <h2>My leave requests</h2>
+        <div id="my-requests" class="muted">Loading requests…</div>
+      </section>
+
+      <section id="admin-section" class="portal-section hidden">
+        <h2>Admin – Leave requests</h2>
+        <div id="admin-requests" class="muted">Loading requests…</div>
+      </section>
     </section>
     <footer>© <span id="year"></span> Kall Trip Private Limited</footer>
   </main>
   <script>
-    document.getElementById("year").textContent = new Date().getFullYear();
-    fetch("/api/auth/me", { credentials: "same-origin" })
-      .then(async response => {
-        if (!response.ok) { location.replace("/"); return; }
-        const data = await response.json();
-        document.getElementById("welcome").textContent = "Welcome, " + data.employee.name + ". Your employee portal is being prepared.";
-      })
-      .catch(() => { location.replace("/"); });
-    document.getElementById("logout-button").addEventListener("click", async () => {
-      await fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" });
+    const $ = id => document.getElementById(id);
+    $("year").textContent = new Date().getFullYear();
+
+    async function api(path, options = {}) {
+      const response = await fetch(path, { credentials:"same-origin", ...options,
+        headers: { "content-type":"application/json", ...(options.headers || {}) } });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "Unable to complete the request.");
+      return data;
+    }
+    function notice(message, success=false) {
+      $("notice").textContent = message || "";
+      $("notice").className = success ? "notice success" : "notice";
+    }
+    function safe(value) {
+      return String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+    }
+    function requestCard(item, admin=false) {
+      const dates = item.start_date === item.end_date ? item.start_date : item.start_date + " to " + item.end_date;
+      const person = admin ? '<p><strong>'+safe(item.full_name)+'</strong> · '+safe(item.employee_code || "")+' · '+safe(item.department || "")+'</p>' : "";
+      const reason = item.reason ? '<p>'+safe(item.reason)+'</p>' : "";
+      const notes = item.admin_notes ? '<p class="muted">Admin note: '+safe(item.admin_notes)+'</p>' : "";
+      let actions = "";
+      if (!admin && item.status === "pending") {
+        actions = '<button class="small-button" data-cancel="'+safe(item.id)+'" type="button">Cancel request</button>';
+      }
+      if (admin && item.status === "pending") {
+        actions = '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="small-button" data-review="approved" data-id="'+safe(item.id)+'" type="button">Approve</button><button class="small-button" data-review="rejected" data-id="'+safe(item.id)+'" type="button">Reject</button></div>';
+      }
+      return '<article class="request"><div class="request-head"><strong>'+safe(dates)+'</strong><span class="status">'+safe(item.status)+'</span></div>'+person+'<p class="muted">'+safe(item.leave_type)+' leave · Submitted '+safe(item.created_at || "")+'</p>'+reason+notes+actions+'</article>';
+    }
+    async function loadMine() {
+      const data = await api("/api/leave/requests");
+      $("my-requests").innerHTML = data.requests.length ? data.requests.map(x=>requestCard(x)).join("") : "You have not submitted any leave requests.";
+    }
+    async function loadAdmin() {
+      const data = await api("/api/admin/leave/requests");
+      $("admin-requests").innerHTML = data.requests.length ? data.requests.map(x=>requestCard(x,true)).join("") : "No leave requests found.";
+    }
+    async function refresh() {
+      await loadMine();
+      if (!$("admin-section").classList.contains("hidden")) await loadAdmin();
+    }
+    api("/api/auth/me").then(async data => {
+      $("welcome").textContent = "Welcome, " + data.employee.name + ".";
+      if (data.employee.role === "admin") $("admin-section").classList.remove("hidden");
+      await refresh();
+    }).catch(() => location.replace("/"));
+
+    $("leave-form").addEventListener("submit", async event => {
+      event.preventDefault();
+      const button = $("submit-leave");
+      button.disabled = true;
+      try {
+        const result = await api("/api/leave/requests", {method:"POST",body:JSON.stringify({
+          startDate:$("start-date").value,endDate:$("end-date").value,
+          leaveType:$("leave-type").value,reason:$("reason").value
+        })});
+        notice(result.message, true);
+        $("leave-form").reset();
+        await refresh();
+      } catch(error) { notice(error.message); }
+      finally { button.disabled = false; }
+    });
+
+    document.addEventListener("click", async event => {
+      const cancel = event.target.closest("[data-cancel]");
+      const review = event.target.closest("[data-review]");
+      try {
+        if (cancel) {
+          if (!confirm("Cancel this pending leave request?")) return;
+          await api("/api/leave/requests/"+encodeURIComponent(cancel.dataset.cancel)+"/cancel",{method:"POST",body:"{}"});
+          notice("Leave request cancelled.",true);
+          await refresh();
+        } else if (review) {
+          const action = review.dataset.review;
+          const notes = prompt("Optional note for the employee:") || "";
+          await api("/api/admin/leave/requests/"+encodeURIComponent(review.dataset.id)+"/review",{method:"POST",body:JSON.stringify({decision:action,adminNotes:notes})});
+          notice("Leave request "+action+".",true);
+          await refresh();
+        }
+      } catch(error) { notice(error.message); }
+    });
+
+    $("logout-button").addEventListener("click", async () => {
+      await fetch("/api/auth/logout",{method:"POST",credentials:"same-origin"});
       location.replace("/");
     });
   </script>
