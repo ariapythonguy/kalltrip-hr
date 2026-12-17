@@ -49,10 +49,10 @@ async function countRequestedWorkingDays(db, employeeId, startDate, endDate) {
   return count;
 }
 
-export async function getMyLeavePreview(db, employeeId, startDate, endDate) {
+export async function calculateLeavePreview(db, employeeId, startDate, endDate) {
   if (!validDate(startDate) || !validDate(endDate) || endDate < startDate ||
       daysBetween(startDate, endDate) > 30) {
-    return json({ error: "Select a valid leave date range." }, 400);
+    return { error: "Select a valid leave date range.", status: 400 };
   }
   const balance = await getBalance(db, employeeId);
   const requestedDays = await countRequestedWorkingDays(db, employeeId, startDate, endDate);
