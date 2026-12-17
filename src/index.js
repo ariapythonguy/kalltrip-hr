@@ -411,15 +411,8 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
 
-    if (
-      request.method === "GET" &&
-      url.pathname === "/"
-    ) {
-      return json({
-        application: "Kall Trip HR",
-        status: "running",
-        checkpoint: "D"
-      });
+    if (request.method === "GET" && url.pathname === "/") {
+      return env.ASSETS.fetch(new Request(new URL("/login.html", request.url), request));
     }
 
     if (
@@ -691,6 +684,10 @@ export default {
           error: String(error?.message || "Operation failed")
         }, 502);
       }
+    }
+
+    if (request.method === "GET" && env.ASSETS) {
+      return env.ASSETS.fetch(request);
     }
 
     return json({ error: "Not found" }, 404);
