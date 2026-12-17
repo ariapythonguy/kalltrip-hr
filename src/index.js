@@ -27,7 +27,7 @@ import {
   reviewLeaveRequest
 } from "./services/leave.js";
 
-import { getMyLeavePreview } from "./services/leave-entitlements.js";
+import { getMyLeavePreview, previewMonthlyAccruals, postMonthlyAccruals } from "./services/leave-entitlements.js";
 
 import {
   getMyMonthlyStatistics,
@@ -542,6 +542,16 @@ export default {
       const employee = await getCurrentEmployee(request, env);
       if (!employee || employee.role !== "admin") {
         return json({ error: "Admin access required." }, 403);
+      }
+
+      if (url.pathname === "/api/admin/leave/accrual-preview" && request.method === "GET") {
+        return await previewMonthlyAccruals(env.DB, url.searchParams.get("month"));
+      }
+
+      if (url.pathname === "/api/admin/leave/accrual-post" && request.method === "POST") {
+        let body;
+        try { body = await request.json(); } catch { return json({ error: "Request body must be valid JSON." }, 400); }
+        return await postMonthlyAccruals(env.DB, body?.month, employee.id);
       }
 
       if (url.pathname === "/api/admin/leave/requests" && request.method === "GET") {
