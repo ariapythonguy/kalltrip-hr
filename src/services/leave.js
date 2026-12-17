@@ -37,7 +37,9 @@ export async function createLeaveRequest(request, db, employeeId) {
   const startDate = body?.startDate;
   const endDate = body?.endDate;
   const reason = String(body?.reason || "").trim();
-  const preview = await calculateLeavePreview(db, employeeId, startDate, endDate);\n  if (preview.error) return json({ error: preview.error }, preview.status);\n  const leaveType = preview.leaveType;
+  const preview = await calculateLeavePreview(db, employeeId, startDate, endDate);
+  if (preview.error) return json({ error: preview.error }, preview.status);
+  const leaveType = preview.leaveType;
 
   if (!validDate(startDate) || !validDate(endDate) || endDate < startDate) {
     return json({ error: "Please enter a valid leave date range." }, 400);
