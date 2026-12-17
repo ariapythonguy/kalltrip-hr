@@ -32,14 +32,16 @@ export async function listMyLeaveRequests(db, employeeId) {
   return json({ requests: result.results || [] });
 }
 
-export async function createLeaveRequest(request, db, employeeId) {
+export async function createLeaveRequest(request, db, employeeId, systemRole) {
   const body = await readBody(request);
   const startDate = body?.startDate;
   const endDate = body?.endDate;
   const reason = String(body?.reason || "").trim();
   const preview = await calculateLeavePreview(db, employeeId, startDate, endDate);
   if (preview.error) return json({ error: preview.error }, preview.status);
-  const leaveType = preview.leaveType;
+  const leaveType = systemRole === "admin" && ["paid", "unpaid"].includes(body?.leaveType)
+    ? body.leaveType
+    : preview.leaveType;
 
   if (!validDate(startDate) || !validDate(endDate) || endDate < startDate) {
     return json({ error: "Please enter a valid leave date range." }, 400);
