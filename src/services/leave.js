@@ -1,6 +1,6 @@
 import { calculateLeavePreview } from "./leave-entitlements.js";
 
-import { calculateLeavePreview } from "./leave-entitlements.js";\n\nfunction json(data, status = 200) {
+function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
     status,
     headers: {
