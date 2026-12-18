@@ -21,7 +21,6 @@ import {
 
 import {
   listMyLeaveRequests,
-  listCompanyLeaveCalendar,
   createLeaveRequest,
   cancelLeaveRequest,
   listAllLeaveRequests,
@@ -489,14 +488,6 @@ export default {
       const employee = await getCurrentEmployee(request, env);
       if (!employee) return json({ error: "Unauthorized" }, 401);
       return await getMyLeavePreview(env.DB, employee.id, url.searchParams.get("startDate"), url.searchParams.get("endDate"));
-    }
-
-        // Company-wide calendar: visible to every authenticated employee; only approved leave is disclosed.
-    if (url.pathname === "/api/leave/calendar" && request.method === "GET") {
-      const employee = await getCurrentEmployee(request, env);
-      if (!employee) return json({ error: "Unauthorized" }, 401);
-      const month = url.searchParams.get("month") || getIndiaDate().slice(0, 7);
-      return await listCompanyLeaveCalendar(env.DB, month);
     }
 
 // Employee leave request APIs.
