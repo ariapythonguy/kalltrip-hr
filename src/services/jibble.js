@@ -76,7 +76,7 @@ export async function jibbleTimeEntriesCheck(env, date) {
   url.searchParams.set("$count", "true");
   url.searchParams.set(
     "$select",
-    "id,type,time,localTime,belongsToDate,personId"
+    "id,type,time,localTime,belongsToDate,personId,status"
   );
 
   const response = await fetch(url, {
