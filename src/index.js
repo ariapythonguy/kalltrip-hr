@@ -558,6 +558,10 @@ export default {
         return await listAllLeaveRequests(env.DB);
       }
 
+      if (url.pathname === "/api/admin/leave/calendar" && request.method === "GET") {
+        return await listCompanyLeaveCalendar(env.DB, url.searchParams.get("month"));
+      }
+
       const match = url.pathname.match(/^\/api\/admin\/leave\/requests\/([^/]+)\/review$/);
       if (match && request.method === "POST") {
         return await reviewLeaveRequest(request, env.DB, employee.id, match[1]);
