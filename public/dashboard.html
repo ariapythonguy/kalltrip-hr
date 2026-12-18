@@ -95,7 +95,7 @@
       <section class="portal-section" id="statistics-section">
         <div class="section-heading">
           <h2>Monthly attendance</h2>
-          <input id="stats-month" class="month-control" type="month" aria-label="Select month">
+          <select id="stats-month" class="month-control" aria-label="Select month"></select>
         </div>
         <p class="muted policy-note">Attendance is based on Jibble records. Public holidays do not receive automatic hours or leave credit. Designated working Saturdays count as working days.</p>
         <div id="my-statistics" style="margin-top:14px">Loading monthly summary…</div>
@@ -194,6 +194,21 @@
       ).join('')+'</div><div class="form-grid">'+leaveItems.map(([label,value]) =>
         '<div class="request"><div class="muted">'+safe(label)+'</div><strong>'+safe(value)+'</strong></div>'
       ).join('')+'</div><p class="muted">'+safe(s.leaveBalanceStatus || "")+'</p>';
+    }
+    function populateMonthSelector() {
+      const selector = $("stats-month");
+      const current = new Date();
+      const selected = selector.value || current.toISOString().slice(0,7);
+      const options = [];
+      for (let i = 0; i < 60; i++) {
+        const date = new Date(current.getFullYear(), current.getMonth() - i, 1);
+        const value = date.getFullYear() + "-" + String(date.getMonth() + 1).padStart(2, "0");
+        const label = date.toLocaleDateString("en-IN", {month:"long", year:"numeric"});
+        options.push('<option value="' + value + '">' + label + '</option>');
+      }
+      selector.innerHTML = options.join("");
+      selector.value = selected;
+      if (!selector.value) selector.value = current.toISOString().slice(0,7);
     }
     function selectedMonth() {
       return $("stats-month").value || new Date().toISOString().slice(0,7);
@@ -307,7 +322,7 @@
 
       $("welcome").textContent = "Welcome, " + session.employee.name + ".";
       if (session.employee.role === "admin") $("admin-section").classList.remove("hidden");
-      $("stats-month").value = new Date().toISOString().slice(0,7);
+      populateMonthSelector();
 
       try {
         await loadStatistics();
