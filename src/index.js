@@ -800,15 +800,35 @@ export default {
   // Cloudflare scheduled Cron handler.
   async scheduled(controller, env, ctx) {
     const syncPromise = runCatchUp(env)
-      .then(result => {
+      .then(async result => {
         console.log(
           "Scheduled Jibble catch-up result:",
           JSON.stringify(result)
         );
+
+        // Rebuild attendance summaries after importing Jibble entries.
+        // The rolling window also picks up late punches and corrections.
+        const today = getIndiaDate();
+        const calculationStart = addDays(today, -6);
+
+        const attendance = await calculateAttendance(
+          env.DB,
+          calculationStart,
+          today
+        );
+
+        console.log(
+          "Scheduled attendance calculation result:",
+          JSON.stringify({
+            startDate: calculationStart,
+            endDate: today,
+            ...attendance
+          })
+        );
       })
       .catch(error => {
         console.error(
-          "Scheduled Jibble catch-up failed:",
+          "Scheduled Jibble sync or attendance calculation failed:",
           error?.message || "Unknown error"
         );
 
