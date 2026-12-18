@@ -278,10 +278,6 @@
     }
     $("start-date").addEventListener("change", scheduleLeavePreview);
     $("end-date").addEventListener("change", scheduleLeavePreview);
-      target.innerHTML = '<div class="table-wrap"><table><thead><tr><th>Employee</th><th>Department</th><th>From</th><th>To</th><th>Leave type</th></tr></thead><tbody>' +
-        data.entries.map(item => '<tr><td><strong>' + safe(item.full_name) + '</strong><div class="muted">' + safe(item.employee_code || "") + '</div></td><td>' + safe(item.department || "—") + '</td><td>' + safe(item.start_date) + '</td><td>' + safe(item.end_date) + '</td><td>' + safe(item.leave_type) + '</td></tr>').join("") +
-        '</tbody></table></div>';
-    }
 
     async function loadMine() {
       const data = await api("/api/leave/requests");
