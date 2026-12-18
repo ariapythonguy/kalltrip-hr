@@ -106,15 +106,6 @@
         </div>
       </section>
 
-      <section class="portal-section" id="company-leave-calendar">
-        <div class="section-heading">
-          <h2>Company leave calendar</h2>
-          <input id="calendar-month" class="month-control" type="month" aria-label="Calendar month">
-        </div>
-        <p class="muted">Shows approved leave only. Pending requests and personal reasons are not visible to colleagues.</p>
-        <div id="calendar-entries" class="muted">Loading company leave calendar…</div>
-      </section>
-
       <section class="portal-section">
         <h2>Apply for leave</h2>
         <form id="leave-form">
@@ -287,16 +278,6 @@
     }
     $("start-date").addEventListener("change", scheduleLeavePreview);
     $("end-date").addEventListener("change", scheduleLeavePreview);
-
-
-    async function loadCompanyCalendar() {
-      const month = $("calendar-month").value || new Date().toISOString().slice(0,7);
-      const data = await api("/api/leave/calendar?month=" + encodeURIComponent(month));
-      const target = $("calendar-entries");
-      if (!data.entries.length) {
-        target.innerHTML = '<p class="muted">No approved leave recorded for this month.</p>';
-        return;
-      }
       target.innerHTML = '<div class="table-wrap"><table><thead><tr><th>Employee</th><th>Department</th><th>From</th><th>To</th><th>Leave type</th></tr></thead><tbody>' +
         data.entries.map(item => '<tr><td><strong>' + safe(item.full_name) + '</strong><div class="muted">' + safe(item.employee_code || "") + '</div></td><td>' + safe(item.department || "—") + '</td><td>' + safe(item.start_date) + '</td><td>' + safe(item.end_date) + '</td><td>' + safe(item.leave_type) + '</td></tr>').join("") +
         '</tbody></table></div>';
@@ -331,18 +312,11 @@
       $("welcome").textContent = "Welcome, " + session.employee.name + ".";
       if (session.employee.role === "admin") $("admin-section").classList.remove("hidden");
       $("stats-month").value = new Date().toISOString().slice(0,7);
-      $("calendar-month").value = new Date().toISOString().slice(0,7);
 
       try {
         await loadStatistics();
       } catch (error) {
         $("my-statistics").textContent = "Could not load attendance summary: " + error.message;
-      }
-
-      try {
-        await loadCompanyCalendar();
-      } catch (error) {
-        $("calendar-entries").textContent = "Could not load company leave calendar: " + error.message;
       }
 
       try {
@@ -372,10 +346,6 @@
         await refresh();
       } catch(error) { notice(error.message); }
       finally { button.disabled = false; }
-    });
-
-    $("calendar-month").addEventListener("change", async () => {
-      try { await loadCompanyCalendar(); } catch(error) { notice("Could not load company leave calendar: " + error.message); }
     });
     $("stats-month").addEventListener("change", async () => {
       try { await loadStatistics(); } catch(error) { notice(error.message); }
