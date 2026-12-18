@@ -24,7 +24,8 @@ import {
   createLeaveRequest,
   cancelLeaveRequest,
   listAllLeaveRequests,
-  reviewLeaveRequest
+  reviewLeaveRequest,
+  listCompanyLeaveCalendar
 } from "./services/leave.js";
 
 import { getMyLeavePreview, previewMonthlyAccruals, postMonthlyAccruals } from "./services/leave-entitlements.js";
