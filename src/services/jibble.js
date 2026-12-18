@@ -72,7 +72,7 @@ export async function jibbleTimeEntriesCheck(env, date) {
   const url = new URL(ENTRIES_URL);
   url.searchParams.set("$filter", `belongsToDate eq ${date}`);
   url.searchParams.set("$orderby", "time asc");
-  url.searchParams.set("$top", "5");
+  url.searchParams.set("$top", "20");
   url.searchParams.set("$count", "true");
   url.searchParams.set(
     "$select",
