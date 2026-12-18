@@ -106,6 +106,15 @@
         </div>
       </section>
 
+      <section class="portal-section" id="company-leave-calendar">
+        <div class="section-heading">
+          <h2>Company leave calendar</h2>
+          <input id="calendar-month" class="month-control" type="month" aria-label="Calendar month">
+        </div>
+        <p class="muted">Shows approved leave only. Pending requests and personal reasons are not visible to colleagues.</p>
+        <div id="calendar-entries" class="muted">Loading company leave calendar…</div>
+      </section>
+
       <section class="portal-section">
         <h2>Apply for leave</h2>
         <form id="leave-form">
@@ -321,12 +330,19 @@
 
       $("welcome").textContent = "Welcome, " + session.employee.name + ".";
       if (session.employee.role === "admin") $("admin-section").classList.remove("hidden");
-      $("stats-month").value = new Date().toISOString().slice(0,7);\n      $("calendar-month").value = new Date().toISOString().slice(0,7);
+      $("stats-month").value = new Date().toISOString().slice(0,7);
+      $("calendar-month").value = new Date().toISOString().slice(0,7);
 
       try {
         await loadStatistics();
       } catch (error) {
         $("my-statistics").textContent = "Could not load attendance summary: " + error.message;
+      }
+
+      try {
+        await loadCompanyCalendar();
+      } catch (error) {
+        $("calendar-entries").textContent = "Could not load company leave calendar: " + error.message;
       }
 
       try {
@@ -358,7 +374,10 @@
       finally { button.disabled = false; }
     });
 
-    $("calendar-month").addEventListener("change", async () => {\n      try { await loadCompanyCalendar(); } catch(error) { notice(error.message); }\n    });\n    $("stats-month").addEventListener("change", async () => {
+    $("calendar-month").addEventListener("change", async () => {
+      try { await loadCompanyCalendar(); } catch(error) { notice("Could not load company leave calendar: " + error.message); }
+    });
+    $("stats-month").addEventListener("change", async () => {
       try { await loadStatistics(); } catch(error) { notice(error.message); }
     });
     document.addEventListener("click", async event => {
@@ -392,13 +411,4 @@
     });
   </script>
 </body>
-</html      <section class="portal-section" id="company-leave-calendar">
-        <div class="section-heading">
-          <h2>Company leave calendar</h2>
-          <input id="calendar-month" class="month-control" type="month" aria-label="Calendar month">
-        </div>
-        <p class="muted">Shows approved leave only. Pending requests and personal reasons are not visible to colleagues.</p>
-        <div id="calendar-entries" class="muted">Loading company leave calendar…</div>
-      </section>
-
->
+</html>
