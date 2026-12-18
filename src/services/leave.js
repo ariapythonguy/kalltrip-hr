@@ -99,17 +99,30 @@ export async function listCompanyLeaveCalendar(db, month) {
   const [year, monthNumber] = month.split("-").map(Number);
   const start = month + "-01";
   const end = new Date(Date.UTC(year, monthNumber, 0)).toISOString().slice(0, 10);
-  const result = await db.prepare(`
-    SELECT lr.id, lr.start_date, lr.end_date, lr.leave_type,
-           e.full_name, e.employee_code, e.department
-    FROM leave_requests lr
-    JOIN employees e ON e.id = lr.employee_id
-    WHERE lr.status = 'approved'
-      AND lr.start_date <= ? AND lr.end_date >= ?
-    ORDER BY lr.start_date, e.full_name
-    LIMIT 500
-  `).bind(end, start).all();
-  return json({ month, entries: result.results || [] });
+  const [leaveResult, holidayResult] = await Promise.all([
+    db.prepare(`
+      SELECT lr.id, lr.start_date, lr.end_date, lr.leave_type,
+             e.full_name, e.employee_code, e.department
+      FROM leave_requests lr
+      JOIN employees e ON e.id = lr.employee_id
+      WHERE lr.status = 'approved'
+        AND lr.start_date <= ? AND lr.end_date >= ?
+      ORDER BY lr.start_date, e.full_name
+      LIMIT 500
+    `).bind(end, start).all(),
+    db.prepare(`
+      SELECT id, attendance_date, title, exception_type, hours_credit, notes
+      FROM work_calendar_exceptions
+      WHERE employee_id IS NULL
+        AND attendance_date >= ? AND attendance_date <= ?
+      ORDER BY attendance_date
+    `).bind(start, end).all()
+  ]);
+  return json({
+    month,
+    holidays: holidayResult.results || [],
+    approvedLeaves: leaveResult.results || []
+  });
 }
 
 export async function listAllLeaveRequests(db) {
