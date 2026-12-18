@@ -186,8 +186,8 @@
       ];
       const leaveItems = [
         ["Opening leave balance", s.openingLeaveBalance + " days"],
-        ["Accrual this month", s.leaveAccrual === null ? "Not calculated" : s.leaveAccrual + " day(s)"],
-        ["Available leave balance", s.availableLeaveBalance + " days"]
+        ["Accrual this month", (s.leaveAccrual ?? 0) + " day(s)"],
+        ["Available leave balance", (s.availableLeaveBalance ?? 0) + " days"]
       ];
       return '<div class="form-grid">'+items.map(([label,value]) =>
         '<div class="request"><div class="muted">'+safe(label)+'</div><strong>'+safe(value)+'</strong></div>'
