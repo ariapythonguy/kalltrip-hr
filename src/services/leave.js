@@ -93,7 +93,7 @@ export async function cancelLeaveRequest(db, employeeId, requestId) {
 
 
 export async function listCompanyLeaveCalendar(db, month) {
-  if (typeof month !== "string" || !/^\\d{4}-\\d{2}$/.test(month)) {
+  if (typeof month !== "string" || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
     return json({ error: "Select a valid calendar month." }, 400);
   }
   const [year, monthNumber] = month.split("-").map(Number);
